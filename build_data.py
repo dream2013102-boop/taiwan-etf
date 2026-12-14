@@ -6,6 +6,13 @@ detail.json: heavy per-ETF series (price, KD/RSI/MACD, dividend history, holding
 loaded on demand. Holdings (成分股權重) come from MoneyDJ ETF 持股明細
 (Basic0007B, full list with weight % and shares, dated per ETF); ETFs MoneyDJ
 has no rows for stay 尚無資料 in the UI rather than invented.
+
+Cold-ETF filter (規模太小、流動性差不列入): an ETF is flagged excluded when
+estimated AUM < NT$1bn (10億) OR 20-trading-day average turnover < NT$1m/day.
+AUM ≈ TWSE all_etf.txt 已發行單位數 × 前一營業日淨值, with MoneyDJ Basic0004
+ETF規模 as fallback for codes missing from that file. Excluded ETFs stay in
+data.json (flagged) so the calculator can still value existing holdings; the
+UI lists/searches/calculates only included ETFs by default.
 """
 import json, urllib.request, concurrent.futures, time, datetime, os, re, html as htmlmod
 UA = {'User-Agent': 'Mozilla/5.0 (compatible; TaiwanETF/1.0)'}
@@ -150,16 +157,22 @@ def fetch_history(etf):
             data = get_json(url, timeout=25)
             res = data['chart']['result'][0]
             ts = res['timestamp']; q = res['indicators']['quote'][0]
-            closes = []; highs = []; lows = []; dates = []
+            closes = []; highs = []; lows = []; dates = []; vols = []
             for i, t in enumerate(ts):
                 c = q['close'][i]
                 if c is None: continue
                 closes.append(float(c))
                 highs.append(float(q['high'][i] or c)); lows.append(float(q['low'][i] or c))
+                vols.append(float((q.get('volume') or [None]*len(ts))[i] or 0))
                 dates.append(datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime('%Y-%m-%d'))
             if len(closes) < 2: raise ValueError('short')
             ind, series = indicators(closes, highs, lows)
             etf.update(ind)
+            recent = [(c, v) for c, v in zip(closes, vols) if v > 0][-20:]
+            if recent:
+                etf['avg_volume_20'] = round(sum(v for _, v in recent) / len(recent))
+                etf['avg_turnover_20'] = round(sum(c * v for c, v in recent) / len(recent))
+                etf['turnover_days'] = len(recent)
             etf['hist_date'] = dates[-1]
             if not etf.get('listed'):
                 etf['listed'] = dates[0]  # earliest available bar (approx. for OTC)
@@ -237,6 +250,59 @@ def fetch_holdings(etf):
                 time.sleep(1 + attempt)
     return etf['code'], None
 
+AUM_MIN_YI = 10          # 規模門檻：10 億元
+TURNOVER_MIN = 1_000_000 # 流動性門檻：近20日日均成交額 100 萬元
+
+def fetch_aum_twse():
+    """AUM estimate from TWSE MIS all_etf.txt: 已發行單位數 c × 前一營業日淨值 h."""
+    req = urllib.request.Request('https://mis.twse.com.tw/stock/data/all_etf.txt',
+        headers={**UA, 'Referer': 'https://mis.twse.com.tw/stock/etf_nav.jsp'})
+    with urllib.request.urlopen(req, timeout=40) as r:
+        data = json.loads(r.read().decode('utf-8', 'replace'))
+    out = {}
+    for g in data.get('a1', []):
+        for m in g.get('msgArray') or []:
+            units, nav = fnum(m.get('c')), fnum(m.get('h'))
+            if m.get('a') and units and nav:
+                out[m['a']] = {'aum_yi': round(units * nav / 1e8, 2),
+                               'aum_date': roc_date(m.get('i'))}
+    return out
+
+def fetch_aum_moneydj(etf):
+    """Fallback AUM from MoneyDJ Basic0004 ETF規模 (百萬台幣) for missing codes."""
+    for suf in ('tw', 'two'):
+        url = f"https://www.moneydj.com/etf/x/basic/basic0004.xdjhtm?etfid={etf['code'].lower()}.{suf}"
+        try:
+            req = urllib.request.Request(url, headers=UA)
+            with urllib.request.urlopen(req, timeout=25) as r:
+                page = r.read().decode('utf-8', 'replace')
+            m = re.search(r'ETF規模.{0,120}?([\d,]+(?:\.\d+)?)\(百萬台幣\)\(([\d/]+)\)', page, re.S)
+            if m:
+                return etf['code'], {'aum_yi': round(float(m.group(1).replace(',', '')) / 100, 2),
+                                      'aum_date': m.group(2).replace('/', '-')}
+        except Exception:
+            pass
+    return etf['code'], None
+
+def apply_cold_filter(etfs):
+    excluded = 0
+    for e in etfs:
+        reasons = []
+        if e.get('aum_yi') is not None and e['aum_yi'] < AUM_MIN_YI:
+            reasons.append(f"規模約{e['aum_yi']:.1f}億<10億")
+        turnover = e.get('avg_turnover_20')
+        if turnover is None and e.get('volume') and e.get('price'):
+            turnover = e['volume'] * e['price']  # single-day fallback
+            e['avg_turnover_20'] = round(turnover); e['turnover_days'] = 1
+        if turnover is None:
+            reasons.append('成交額尚無資料')
+        elif turnover < TURNOVER_MIN:
+            reasons.append(f"日均成交額約{turnover/1e4:.0f}萬<100萬")
+        e['excluded'] = bool(reasons)
+        e['exclude_reasons'] = reasons
+        excluded += e['excluded']
+    return excluded
+
 def main():
     etfs = universe()
     print('universe', len(etfs), flush=True)
@@ -257,12 +323,30 @@ def main():
         if e.get('price') and e.get('change') is not None and e['price'] - e['change'] != 0:
             e['change_pct'] = round(e['change'] / (e['price'] - e['change']) * 100, 2)
         e.pop('error', None)
+    try:
+        aum = fetch_aum_twse()
+    except Exception as e:
+        print('twse aum failed', e, flush=True); aum = {}
+    missing = [e for e in etfs if e['code'] not in aum]
+    if missing:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
+            for code, info in ex.map(fetch_aum_moneydj, missing):
+                if info: aum[code] = info
+    for e in etfs:
+        if e['code'] in aum: e.update(aum[e['code']])
+    print('aum covered', sum(1 for e in etfs if e.get('aum_yi') is not None), '/', len(etfs), flush=True)
+    excluded = apply_cold_filter(etfs)
+    print('excluded cold', excluded, 'included', len(etfs) - excluded, flush=True)
     etfs.sort(key=lambda x: x['code'])
     now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).isoformat(timespec='seconds')
     base = os.path.dirname(os.path.abspath(__file__))
     payload = {'generated_at': now,
-               'source': '證交所、櫃買中心公開資料；歷史K線與配息事件 Yahoo Finance 延遲資料；成分股權重 MoneyDJ 持股明細',
-               'count': len(etfs), 'etfs': etfs}
+               'source': '證交所、櫃買中心公開資料；歷史K線與配息事件 Yahoo Finance 延遲資料；成分股權重 MoneyDJ 持股明細；規模為證交所已發行單位數×前一營業日淨值估算（缺漏以 MoneyDJ 規模補）',
+               'count': len(etfs), 'included_count': len(etfs) - excluded,
+               'excluded_count': excluded,
+               'filter': {'aum_min_yi': AUM_MIN_YI, 'turnover_min': TURNOVER_MIN,
+                          'note': '規模<10億或近20日日均成交額<100萬元者不列入列表/試算/搜尋'},
+               'etfs': etfs}
     with open(os.path.join(base, 'data.json'), 'w', encoding='utf-8') as fh:
         json.dump(payload, fh, ensure_ascii=False, separators=(',', ':'))
     with open(os.path.join(base, 'detail.json'), 'w', encoding='utf-8') as fh:

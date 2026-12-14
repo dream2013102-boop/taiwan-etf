@@ -67,6 +67,7 @@ dialog::backdrop{background:rgba(0,0,0,.65)}button.close{float:right;background:
 .combo-btn.on{background:#2a2113;border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
 .combo-btn.on b{color:var(--acc)}
 .warn{color:var(--mut);font-size:12px;line-height:1.7;margin-top:18px}
+.filter-note{background:#2a2113;border:1px solid #57451d;border-radius:12px;padding:10px 12px;margin:12px 0 0;font-size:13px;line-height:1.7;color:var(--tx);overflow-wrap:anywhere}.filter-note b{color:var(--acc)}
 canvas{width:100%;height:200px;display:block}canvas.mini{height:90px}
 .suggest{display:flex;flex-direction:column;gap:6px;margin:8px 0}
 .suggest button{text-align:left;background:#141c26;color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px;cursor:pointer}
@@ -109,6 +110,7 @@ canvas{width:100%;height:200px;display:block}canvas.mini{height:90px}
 </style></head><body>
 <header><h1>台灣ETF成效</h1><div class="sub" id="meta">載入中…</div></header>
 <main>
+<div class="filter-note" id="filterNote">載入篩選標準中…</div>
 <div class="stats" id="stats"></div>
 <nav class="tabs" id="mainTabs">
 <button class="tab" data-tab="overview">總覽</button>
@@ -129,7 +131,7 @@ canvas{width:100%;height:200px;display:block}canvas.mini{height:90px}
 <p class="sub" id="comboIntro"></p>
 <div id="combo"></div>
 <p class="sub">以上為試算範例，非買賣建議；配息不保證，金額可能變動且可能包含本金。</p>
-<h3 class="sec">只買一檔的話，要買幾張？（每一檔都可查）</h3>
+<h3 class="sec">只買一檔的話，要買幾張？（列入的每一檔都可查）</h3>
 <div class="controls">
 <input id="needQ" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="查代號或名稱，例如 0056、元大高股息">
 <select id="needSort"><option value="cost">依達標成本低→高</option><option value="lots">依需買張數少→多</option><option value="yield">依殖利率高→低</option><option value="code">依代號</option></select>
@@ -158,7 +160,7 @@ canvas{width:100%;height:200px;display:block}canvas.mini{height:90px}
 </section>
 </div>
 <div class="panel" id="panel-all">
-<section id="allEtf"><h2>全部 ETF</h2>
+<section id="allEtf"><h2>ETF 列表（已排除冷門）</h2><p class="sub">規模太小、流動性差的 ETF 不列入，標準見頁面上方；搜尋也只找列入的 ETF。</p>
 <div class="controls">
 <input id="q" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="搜尋代號或名稱，例如 0050、元大">
 <select id="freq"><option value="">全部配息頻率</option><option>月配</option><option>季配</option><option>半年配</option><option>年配</option><option>近一年無配息</option></select>
@@ -190,11 +192,11 @@ canvas{width:100%;height:200px;display:block}canvas.mini{height:90px}
 <p class="sub">算法：成本＝張數×1000×股價；預估年配息＝張數×1000×近一年配息總額；月均＝年配息÷12、季均＝÷4、半年＝÷2。實際入帳時間依各檔配息頻率（月配每月、季配每季、半年配每半年、年配每年），金額以近一年配息估算，配息會變動、不保證且可能包含本金，僅供參考。</p>
 </section>
 </div>
-<p class="warn">警語：配息不保證，金額可能變動且可能包含本金；漲幅為價格漲幅、不含配息。指標以未還原收盤價計算，除息跳空會影響。成分股權重為 MoneyDJ 持股明細（資料日期標示於各檔詳情），抓不到的標示尚無資料。資料來源：證交所、櫃買中心公開資料，歷史K線與配息事件為 Yahoo Finance 延遲資料；每個交易日收盤後自動更新。本站僅供參考，投資請自行評估風險。</p>
+<p class="warn">警語：配息不保證，金額可能變動且可能包含本金；漲幅為價格漲幅、不含配息。指標以未還原收盤價計算，除息跳空會影響。成分股權重為 MoneyDJ 持股明細（資料日期標示於各檔詳情），抓不到的標示尚無資料。冷門篩選：規模（證交所已發行單位數×前一營業日淨值估算，缺漏以 MoneyDJ 規模補）小於 10 億元，或近 20 個交易日日均成交額小於 100 萬元者，不列入列表、試算與搜尋；「我的計算機」既有持股不受影響，仍照常計算。規模與成交額會隨市場變動，篩選結果每日更新。資料來源：證交所、櫃買中心公開資料，歷史K線與配息事件為 Yahoo Finance 延遲資料；每個交易日收盤後自動更新。本站僅供參考，投資請自行評估風險。</p>
 </main>
 <dialog id="detail"></dialog>
 <script>
-let DATA=[],META={},DETAIL=null,signal='',ovTab='ret20',grpTab='monthly',curCode=null,rangeDays=250;
+let DATA=[],DATA_ALL=[],META={},DETAIL=null,signal='',ovTab='ret20',grpTab='monthly',curCode=null,rangeDays=250;
 const MA_COLORS={5:'#ffb020',10:'#4da3ff',20:'#ff5a5a',60:'#2ecc71',120:'#c792ea',240:'#93a4b5'};
 let maOn={5:true,10:false,20:true,60:true,120:false,240:true};
 const $=id=>document.getElementById(id);
@@ -235,6 +237,9 @@ function needText(e,target){
 }
 function normQ(v){return String(v||'').trim().toUpperCase().replace(/[０-９Ａ-Ｚａ-ｚ]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/\s+/g,'')}
 function matchQ(e,q){return !q||normQ(e.code).includes(q)||normQ(e.name).includes(q)||normQ(e.issuer||'').includes(q)}
+function aumText(e){return e.aum_yi==null?'尚無資料':(e.aum_yi>=10000?(e.aum_yi/10000).toFixed(2)+' 兆元':e.aum_yi.toLocaleString()+' 億元')}
+function turnoverText(e){return e.avg_turnover_20==null?'尚無資料':(e.avg_turnover_20>=1e8?(e.avg_turnover_20/1e8).toFixed(2)+' 億元':Math.round(e.avg_turnover_20/1e4).toLocaleString()+' 萬元')}
+function excludedHit(q){return q?DATA_ALL.filter(e=>e.excluded&&matchQ(e,q)):[]}
 function tags(e){let t=[];
  if(e.kd_cross)t.push('<span class="tag hot">KD金叉</span>');
  if(e.k!=null&&e.k<20)t.push('<span class="tag cool">KD低檔</span>');
@@ -287,11 +292,13 @@ function render(){
  else if(so==='rsi'||so==='k')list.sort((a,b)=>(a[so]??999)-(b[so]??999));
  else list.sort((a,b)=>(b[so]??-999)-(a[so]??-999));
  syncStats(fr);
- $('count').textContent=`共 ${list.length} 檔（點卡片看詳情）`;
+ const exHit=excludedHit(q);
+ $('count').textContent=`共 ${list.length} 檔（點卡片看詳情）`+(exHit.length?`；另有 ${exHit.length} 檔符合搜尋但因規模太小或流動性差已排除（${exHit.slice(0,3).map(e=>e.code+' '+e.name).join('、')}${exHit.length>3?' 等':''}）`:'');
  $('grid').innerHTML=list.slice(0,1000).map(e=>`<article class="card" onclick="showDetail('${e.code}')">
  <h3>${e.name}</h3><div class="code">${e.code}・${e.div_freq||'尚無資料'}・${e.category||''}</div>
  <div class="price">${fmt(e.price)} <span class="${cls(e.change_pct)}" style="font-size:15px">今天 ${pct(e.change_pct)}</span></div>
  <div class="row"><span>近一年配息</span><b>${fmt(e.div_annual,3)} 元（殖利率 ${fmt(e.yield)}%）</b></div>
+ <div class="row"><span>規模 / 近20日日均成交額</span><b>${aumText(e)} / ${turnoverText(e)}</b></div>
  <div class="row need"><span>只買這檔</span><b>${needText(e,target)}</b></div>
  <div class="sub">點卡片看圖表和詳細指標</div></article>`).join('')
  ||'<p class="sub">查無符合的 ETF</p>';
@@ -343,7 +350,8 @@ function renderNeedTable(target){
   return so==='yield'?vb-va:va-vb;
  });
  const ok=list.filter(e=>monthlyNeed(e,target)).length;
- $('needCount').textContent=`月領 ${target.toLocaleString()} 元：共 ${list.length} 檔，其中 ${ok} 檔可估算、${list.length-ok} 檔尚無資料（點 ETF 看詳情，表格可上下左右滑）`;
+ const exHit=excludedHit(q);
+ $('needCount').textContent=`月領 ${target.toLocaleString()} 元：共 ${list.length} 檔，其中 ${ok} 檔可估算、${list.length-ok} 檔尚無資料（點 ETF 看詳情，表格可上下左右滑）`+(exHit.length?`；另有 ${exHit.length} 檔冷門 ETF 已排除不列入試算`:'');
  $('cheapest').innerHTML=`<div class="all-wrap"><table class="rank"><thead><tr><th>ETF</th><th>股價</th><th>近一年配息/股</th><th>每張每次配息</th><th>殖利率%</th><th>約需張數</th><th>每次實際約領（月均換算）</th><th>約需金額</th></tr></thead><tbody>`+
   list.map(e=>{const n=monthlyNeed(e,target);
    return `<tr><td onclick="showDetail('${e.code}')">${e.code} ${e.name}<br><span class="code">${e.div_freq||'尚無資料'}</span></td><td>${fmt(e.price)}</td><td>${e.div_annual>0?fmt(e.div_annual,3):'尚無資料'}</td><td class="payout">${n?perLotText(e,n.monthlyPerLot):'尚無資料'}</td><td>${fmt(e.yield)}</td><td>${n?n.lots.toLocaleString()+' 張':'尚無資料'}</td><td class="payout">${n?payoutText(e,n.actual):'尚無資料'}</td><td>${n?money(n.cost):'尚無資料'}</td></tr>`}).join('')+
@@ -366,7 +374,7 @@ function drawLines(cv,seriesList){
  ctx.fillText(mx.toFixed(2),4,12);ctx.fillText(mn.toFixed(2),4,H-4);
 }
 function drawDetailCharts(){
- const e=DATA.find(x=>x.code===curCode);if(!e||!DETAIL)return;
+ const e=DATA_ALL.find(x=>x.code===curCode);if(!e||!DETAIL)return;
  const det=DETAIL[curCode];if(!det||!det.closes||!det.closes.length){const el=$('rangeLabel');if(el)el.textContent='尚無資料（新掛牌，歷史資料不足）';return}
  let closes,datesLabel;
  if(rangeDays===9999){closes=det.weekly;datesLabel=(det.weekly_start||'')+' ~ '+(e.hist_date||'')+'（週線，近5年，不疊均線）'}
@@ -443,7 +451,7 @@ function bindHoldingsPie(h){
  wrap.addEventListener('mouseleave',()=>setActive(null));
 }
 async function showDetail(code){
- const e=DATA.find(x=>x.code===code);if(!e)return;curCode=code;rangeDays=250;
+ const e=DATA_ALL.find(x=>x.code===code)||DATA.find(x=>x.code===code);if(!e)return;curCode=code;rangeDays=250;
  const target=getTarget();
  const lots=lotsFor(e,target);
  $('detail').innerHTML=`<button class="close" onclick="document.getElementById('detail').close()">×</button>
@@ -467,6 +475,8 @@ async function showDetail(code){
  <div class="row"><span>最近一次配息</span><b>${e.div_last==null?'尚無資料':fmt(e.div_last,3)+' 元（'+e.div_last_date+'）'}</b></div>
  <div class="row need"><span>月領試算（單檔）</span><b>${needText(e,target)}</b></div>
  <div class="row"><span>估算方式</span><b>近一年配息 ${e.div_annual>0?fmt(e.div_annual,3)+' 元':'尚無資料'} ÷12×1000＝每張月均換算 ${lots==null?'尚無資料':money(e.div_annual/12*1000)}，實際入帳：${lots==null?'尚無資料':perLotText(e,e.div_annual/12*1000)}；配息不保證</b></div>
+ <div class="row"><span>基金規模（估算）</span><b>${aumText(e)}${e.aum_date?'（'+e.aum_date+'）':''}</b></div>
+ <div class="row"><span>近20日日均成交額</span><b>${turnoverText(e)}${e.excluded?'・已排除冷門（'+(e.exclude_reasons||[]).join('、')+'）':''}</b></div>
  <div class="row"><span>成立 / 上市日期</span><b>${e.founded||'尚無資料'} / ${e.listed||'尚無資料'}${e.listed_approx?'（上市日為最早行情日）':''}</b></div>
  <div class="row"><span>發行人</span><b>${e.issuer||'尚無資料'}</b></div>
  <div class="row"><span>追蹤指數</span><b>${e.index||'尚無資料'}</b></div>
@@ -509,7 +519,7 @@ try{MINE=JSON.parse(localStorage.getItem(MINE_KEY)||'[]').filter(x=>x&&x.code&&x
 function saveMine(){try{localStorage.setItem(MINE_KEY,JSON.stringify(MINE))}catch(err){}}
 function escHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function mineRows(){
- return MINE.map(m=>{const e=DATA.find(x=>x.code===m.code);if(!e)return null;
+ return MINE.map(m=>{const e=DATA_ALL.find(x=>x.code===m.code);if(!e)return null;
   const cost=e.price>0?m.lots*1000*e.price:null;
   const annual=e.div_annual>0?m.lots*1000*e.div_annual:0;
   return {e,lots:m.lots,cost,annual};}).filter(Boolean);
@@ -526,7 +536,7 @@ function renderMine(){
  const totalAnnual=rows.reduce((a,r)=>a+r.annual,0);
  const totalLots=rows.reduce((a,r)=>a+r.lots,0);
  box.innerHTML=rows.map(r=>`<div class="mine-row">
-  <div class="grow"><b>${escHtml(r.e.code)} ${escHtml(r.e.name)}</b><div class="code">${escHtml(r.e.div_freq||'尚無資料')}・股價 ${fmt(r.e.price)}・近一年配息 ${r.e.div_annual>0?fmt(r.e.div_annual,3)+' 元/股':'尚無資料'}</div>
+  <div class="grow"><b>${escHtml(r.e.code)} ${escHtml(r.e.name)}</b>${r.e.excluded?' <span class="tag hot">冷門已排除（既有持股照常計算）</span>':''}<div class="code">${escHtml(r.e.div_freq||'尚無資料')}・股價 ${fmt(r.e.price)}・近一年配息 ${r.e.div_annual>0?fmt(r.e.div_annual,3)+' 元/股':'尚無資料'}</div>
   <div class="sub">成本 ${r.cost==null?'尚無資料':money(r.cost)}（占 ${totalCost>0&&r.cost!=null?(r.cost/totalCost*100).toFixed(1):'0.0'}%）・預估年配息 ${money(r.annual)}・${payoutText(r.e,r.annual/12)}</div></div>
   <button class="stepbtn" onclick="stepMine('${r.e.code}',-1)" aria-label="減少一張">−</button>
   <input type="number" min="0" step="1" value="${r.lots}" onchange="setMine('${r.e.code}',this.value)" aria-label="${escHtml(r.e.code)} 持有張數">
@@ -570,15 +580,20 @@ function renderMineSuggest(){
  const q=normQ($('mineQ').value),box=$('mineSuggest');
  if(!q||!DATA.length){box.innerHTML='';return}
  const list=DATA.filter(e=>matchQ(e,q)).slice(0,8);
- box.innerHTML=list.length?list.map(e=>`<button onclick="addMine('${e.code}');document.getElementById('mineQ').value='';renderMineSuggest()">＋ 加入 ${escHtml(e.code)} ${escHtml(e.name)}<span class="code">・${escHtml(e.div_freq||'')}・股價 ${fmt(e.price)}</span></button>`).join('')
- :'<p class="sub">查無符合的 ETF，換個代號或名稱試試</p>';
+ const exHit=excludedHit(q);
+ box.innerHTML=(list.length?list.map(e=>`<button onclick="addMine('${e.code}');document.getElementById('mineQ').value='';renderMineSuggest()">＋ 加入 ${escHtml(e.code)} ${escHtml(e.name)}<span class="code">・${escHtml(e.div_freq||'')}・股價 ${fmt(e.price)}</span></button>`).join('')
+ :'<p class="sub">查無符合的 ETF，換個代號或名稱試試</p>')
+ +(exHit.length?`<p class="sub">另有 ${exHit.length} 檔符合但因規模太小或流動性差已排除，不提供加入（既有持股不受影響）。</p>`:'');
 }
 fetch('data.json?v='+Date.now()).then(r=>r.json()).then(d=>{
- DATA=d.etfs;META=d;
- DATA.forEach(e=>{if(!e.div_freq)e.div_freq='近一年無配息';if(e.div_annual==null)e.div_annual=0;if(e.yield==null)e.yield=0});
- $('meta').textContent=`共 ${d.count} 檔上市櫃 ETF・資料更新 ${d.generated_at.replace('T',' ').slice(0,16)}・${d.source}`;
+ DATA_ALL=d.etfs;META=d;
+ DATA_ALL.forEach(e=>{if(!e.div_freq)e.div_freq='近一年無配息';if(e.div_annual==null)e.div_annual=0;if(e.yield==null)e.yield=0});
+ DATA=DATA_ALL.filter(e=>!e.excluded);
+ const exCount=d.excluded_count??DATA_ALL.filter(e=>e.excluded).length;
+ $('meta').textContent=`列入 ${DATA.length} 檔（上市櫃共 ${d.count} 檔，已排除冷門 ${exCount} 檔）・資料更新 ${d.generated_at.replace('T',' ').slice(0,16)}・${d.source}`;
+ $('filterNote').innerHTML=`<b>冷門篩選：</b>規模小於 <b>10 億元</b>，或近 20 個交易日日均成交額小於 <b>100 萬元</b>的 ETF 不列入列表、試算與搜尋。本次共排除 <b>${exCount} 檔</b>，列入 <b>${DATA.length} 檔</b>。規模為證交所已發行單位數×前一營業日淨值估算；「我的計算機」既有持股不受影響。`;
  const c=f=>DATA.filter(e=>e.div_freq===f).length;
- $('stats').innerHTML=[['全部 ETF',d.count,''],['月配',c('月配'),'月配'],['季配',c('季配'),'季配'],['半年配',c('半年配'),'半年配'],['年配',c('年配'),'年配'],['近一年無配息',c('近一年無配息'),'近一年無配息']]
+ $('stats').innerHTML=[['列入 ETF',DATA.length,''],['月配',c('月配'),'月配'],['季配',c('季配'),'季配'],['半年配',c('半年配'),'半年配'],['年配',c('年配'),'年配'],['近一年無配息',c('近一年無配息'),'近一年無配息']]
   .map(x=>`<button type="button" class="stat${x[2]===$('freq').value?' on':''}" data-freq="${x[2]}" aria-pressed="${x[2]===$('freq').value}" title="點選篩選：${x[0]}"><b>${x[1]}</b><span>${x[0]}</span></button>`).join('');
  render();combo();renderOverview();renderGroup();renderMine();
 }).catch(err=>{$('meta').textContent='資料載入失敗，請稍後重新整理。'});
