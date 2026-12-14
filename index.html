@@ -25,6 +25,28 @@ dialog{background:var(--card);color:var(--tx);border:1px solid var(--line);borde
 dialog::backdrop{background:rgba(0,0,0,.65)}button.close{float:right;background:none;border:none;color:var(--mut);font-size:22px;cursor:pointer}
 .warn{color:var(--mut);font-size:12px;line-height:1.7;margin-top:18px}
 canvas{width:100%;height:180px}
+html,body{max-width:100%;overflow-x:hidden}
+.table-wrap{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+.table-wrap table{min-width:560px}
+th,td{white-space:nowrap}td:first-child,th:first-child{white-space:normal;min-width:150px}
+input,select{max-width:100%}label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.row{flex-wrap:wrap}.row b{overflow-wrap:anywhere;text-align:right}
+@media (max-width:640px){
+ header{padding:14px 12px 4px}h1{font-size:22px}
+ main{padding:6px 12px 32px}
+ .stats{grid-template-columns:repeat(3,1fr);gap:8px}
+ .stat{padding:10px 8px}.stat b{font-size:18px}.stat span{font-size:11px}
+ section{padding:12px;margin:12px 0}h2{font-size:17px}
+ .controls{gap:8px}.controls>*{flex:1 1 100%}
+ input[type=search]{min-width:0;width:100%}
+ select{width:100%}
+ label{width:100%}label input{flex:1;min-width:0}
+ .grid{grid-template-columns:1fr}
+ .card{padding:12px}.price{font-size:21px}
+ table{font-size:13px}td,th{padding:7px 8px}
+ dialog{width:calc(100% - 16px);max-width:calc(100% - 16px);padding:14px}
+ .chip{padding:7px 10px;font-size:12px}
+}
 </style></head><body>
 <header><h1>台灣ETF成效</h1><div class="sub" id="meta">載入中…</div></header>
 <main>
@@ -94,8 +116,8 @@ function combo(){
    const lots=monthlyPerLot?Math.ceil((target/rows.length)/monthlyPerLot):0;
    const cost=lots*1000*(e.price||0); total+=cost;
    return `<tr><td>${e.code} ${e.name}</td><td>${fmt(e.price)}</td><td>${fmt(e.div_annual,3)}</td><td>${lots} 張</td><td>${Math.round(cost).toLocaleString()} 元</td></tr>`}).join('');
- $('combo').innerHTML=`<table><tr><th>組合（0056+00878+00919 平均分攤）</th><th>股價</th><th>近一年配息/股</th><th>約需張數</th><th>約需金額</th></tr>${html}
- <tr><td><b>合計</b></td><td></td><td></td><td></td><td><b>${Math.round(total).toLocaleString()} 元</b></td></tr></table>`;
+ $('combo').innerHTML=`<div class="table-wrap"><table><tr><th>組合（0056+00878+00919 平均分攤）</th><th>股價</th><th>近一年配息/股</th><th>約需張數</th><th>約需金額</th></tr>${html}
+ <tr><td><b>合計</b></td><td></td><td></td><td></td><td><b>${Math.round(total).toLocaleString()} 元</b></td></tr></table></div>`;
 }
 function showDetail(code){
  const e=DATA.find(x=>x.code===code); if(!e)return;
