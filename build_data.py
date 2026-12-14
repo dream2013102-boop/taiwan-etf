@@ -2,11 +2,12 @@
 """Generate data.json + detail.json for Taiwan ETF site from TWSE/TPEx/Yahoo public data.
 
 data.json  : light payload for cards / overview / calculator
-detail.json: heavy per-ETF series (price, KD/RSI/MACD, dividend history), loaded on demand
-Holdings (成分股) have no unified free public API (each issuer discloses on its own
-site), so they are intentionally left as 尚無資料 in the UI rather than invented.
+detail.json: heavy per-ETF series (price, KD/RSI/MACD, dividend history, holdings),
+loaded on demand. Holdings (成分股權重) come from MoneyDJ ETF 持股明細
+(Basic0007B, full list with weight % and shares, dated per ETF); ETFs MoneyDJ
+has no rows for stay 尚無資料 in the UI rather than invented.
 """
-import json, urllib.request, concurrent.futures, time, datetime, os, re
+import json, urllib.request, concurrent.futures, time, datetime, os, re, html as htmlmod
 UA = {'User-Agent': 'Mozilla/5.0 (compatible; TaiwanETF/1.0)'}
 
 def get_json(url, timeout=40):
@@ -201,6 +202,41 @@ def fetch_history(etf):
             time.sleep(1 + attempt)
     return etf, None
 
+
+def fetch_holdings(etf):
+    """Full holdings list from MoneyDJ Basic0007B: [code, name, weight%, shares]."""
+    for suf in ('TW', 'TWO'):
+        url = f"https://www.moneydj.com/ETF/X/Basic/Basic0007B.xdjhtm?etfid={etf['code']}.{suf}"
+        for attempt in range(3):
+            try:
+                req = urllib.request.Request(url, headers=UA)
+                with urllib.request.urlopen(req, timeout=25) as r:
+                    page = r.read().decode('utf-8', 'replace')
+                m = re.search(r'資料日期：([\d/]+)', page)
+                rows = re.findall(
+                    r'<td class="col05">(?:<a[^>]*>)?(.*?)(?:</a>)?</td>'
+                    r'<td class="col06">([\d\.\-]+)</td>'
+                    r'<td class="col07">(-?[\d,\.]+|N/A)</td>', page, re.S)
+                items = []
+                for raw_name, weight, shares in rows:
+                    name = htmlmod.unescape(re.sub(r'<[^>]+>', '', raw_name)).strip()
+                    code = ''
+                    mm = re.match(r'^(.*?)\(([^()]+)\)$', name)
+                    if mm:
+                        name, code = mm.group(1).strip(), mm.group(2).strip()
+                    items.append([code, name, float(weight),
+                                  None if shares == 'N/A' else float(shares.replace(',', ''))])
+                if items:
+                    items.sort(key=lambda x: -x[2])
+                    return etf['code'], {'date': m.group(1).replace('/', '-') if m else None,
+                                          'source': 'MoneyDJ 持股明細', 'items': items}
+                break  # page loaded but no rows: try other suffix
+            except Exception:
+                if attempt == 2:
+                    break
+                time.sleep(1 + attempt)
+    return etf['code'], None
+
 def main():
     etfs = universe()
     print('universe', len(etfs), flush=True)
@@ -208,6 +244,13 @@ def main():
         pairs = list(ex.map(fetch_history, etfs))
     etfs = [p[0] for p in pairs]
     details = {p[0]['code']: p[1] for p in pairs if p[1]}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
+        holdings = dict(ex.map(fetch_holdings, etfs))
+    covered = 0
+    for code, h in holdings.items():
+        if h and code in details:
+            details[code]['holdings'] = h; covered += 1
+    print('holdings covered', covered, '/', len(etfs), flush=True)
     ok = [e for e in etfs if 'k' in e]
     print('with indicators', len(ok), 'errors', len(etfs) - len(ok), flush=True)
     for e in etfs:
@@ -218,7 +261,7 @@ def main():
     now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).isoformat(timespec='seconds')
     base = os.path.dirname(os.path.abspath(__file__))
     payload = {'generated_at': now,
-               'source': '證交所、櫃買中心公開資料；歷史K線與配息事件 Yahoo Finance 延遲資料',
+               'source': '證交所、櫃買中心公開資料；歷史K線與配息事件 Yahoo Finance 延遲資料；成分股權重 MoneyDJ 持股明細',
                'count': len(etfs), 'etfs': etfs}
     with open(os.path.join(base, 'data.json'), 'w', encoding='utf-8') as fh:
         json.dump(payload, fh, ensure_ascii=False, separators=(',', ':'))

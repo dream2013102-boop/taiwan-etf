@@ -29,7 +29,11 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:7px 6px;b
 td:first-child,th:first-child{text-align:left;white-space:normal;min-width:150px}
 .table-wrap{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}.table-wrap table{min-width:560px}
 .all-wrap{max-height:540px;overflow:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:12px}
-.all-wrap table{min-width:780px}.all-wrap thead th{position:sticky;top:0;background:var(--card);z-index:1}
+.all-wrap table{min-width:780px}
+.hold-wrap{max-height:360px;overflow:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:12px}
+.hold-wrap table{min-width:420px}.hold-wrap thead th{position:sticky;top:0;background:var(--card);z-index:1}
+.hold-wrap td:first-child{min-width:120px;white-space:normal;overflow-wrap:anywhere}
+.wbar{height:5px;background:#263242;border-radius:3px;margin-top:3px}.wbar i{display:block;height:5px;background:var(--acc);border-radius:3px}.all-wrap thead th{position:sticky;top:0;background:var(--card);z-index:1}
 .need{background:#2a2113;border:1px solid #57451d;border-radius:10px;padding:7px 9px;margin-top:8px}
 .need span{color:var(--acc)}.need b{color:var(--tx)}
 .rank td:first-child{min-width:170px;cursor:pointer}
@@ -43,6 +47,17 @@ dialog::backdrop{background:rgba(0,0,0,.65)}button.close{float:right;background:
 .combo-sum{background:#2a2113;border:1px solid #57451d;border-radius:12px;padding:12px;margin:10px 0}
 .warn{color:var(--mut);font-size:12px;line-height:1.7;margin-top:18px}
 canvas{width:100%;height:200px;display:block}canvas.mini{height:90px}
+.suggest{display:flex;flex-direction:column;gap:6px;margin:8px 0}
+.suggest button{text-align:left;background:#141c26;color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px;cursor:pointer}
+.suggest button:active{border-color:var(--acc)}
+.mine-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:10px;margin:8px 0;background:#141c26}
+.mine-row .grow{flex:1 1 160px;min-width:0}.mine-row input{width:84px;text-align:center}
+.stepbtn{width:38px;height:42px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--tx);font-size:18px;cursor:pointer}
+.delbtn{border:1px solid var(--line);background:transparent;color:#ff9a9a;border-radius:10px;padding:10px 12px;cursor:pointer}
+.sumgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:12px 0}
+.sumgrid .stat{cursor:default}.sumgrid .stat b{font-size:19px}
+.empty{border:1px dashed var(--line);border-radius:12px;padding:18px;text-align:center;color:var(--mut);line-height:1.8}
+.addbtn{background:var(--acc);color:#111;border:none;border-radius:10px;padding:11px 16px;font-weight:800;cursor:pointer;font-size:15px}
 .legend{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin:6px 0}
 .legend label{gap:4px;cursor:pointer}
 @media (max-width:640px){
@@ -60,6 +75,9 @@ canvas{width:100%;height:200px;display:block}canvas.mini{height:90px}
  table{font-size:13px}td,th{padding:7px 8px}
  dialog{width:calc(100% - 16px);max-width:calc(100% - 16px);padding:14px}
  .chip{padding:7px 10px;font-size:12px}
+ .tab{font-size:14px;padding:11px 2px}
+ .mine-row input{width:72px}
+ .hold-wrap table{min-width:0}
 }
 </style></head><body>
 <header><h1>台灣ETF成效</h1><div class="sub" id="meta">載入中…</div></header>
@@ -69,10 +87,12 @@ canvas{width:100%;height:200px;display:block}canvas.mini{height:90px}
 <button class="tab" data-tab="overview">總覽</button>
 <button class="tab on" data-tab="calc">月領試算</button>
 <button class="tab" data-tab="all">全部 ETF</button>
+<button class="tab" data-tab="mine">我的計算機</button>
 </nav>
 <div class="panel on" id="panel-calc">
 <section><h2>想每個月領多少？</h2>
-<div class="controls"><label>每個月想領（元）<input id="target" type="number" value="30000" min="1000" step="1000" style="width:130px"></label></div>
+<div class="controls"><label>每個月想領（元）<input id="target" type="number" value="30000" min="1000" step="1000" style="width:130px"></label>
+<div class="chips" id="targetChips"><button class="chip" data-t="10000">1 萬</button><button class="chip on" data-t="30000">3 萬</button><button class="chip" data-t="50000">5 萬</button><button class="chip" data-t="100000">10 萬</button></div></div>
 <p class="sub">下面用 0056＋00878＋00919 三檔平均分攤：<b>每一檔只負責目標的 1/3</b>，三檔加起來才是你要的月領，不是 3 倍。</p>
 <div id="combo"></div>
 <h3 class="sec">只買一檔的話，要買幾張？（每一檔都可查）</h3>
@@ -124,7 +144,19 @@ canvas{width:100%;height:200px;display:block}canvas.mini{height:90px}
 <div class="grid" id="grid"></div>
 </section>
 </div>
-<p class="warn">警語：配息不保證，金額可能變動且可能包含本金；漲幅為價格漲幅、不含配息。指標以未還原收盤價計算，除息跳空會影響。成分股無統一公開資料來源（各投信官網逐檔揭露），公開版標示尚無資料。資料來源：證交所、櫃買中心公開資料，歷史K線與配息事件為 Yahoo Finance 延遲資料；每個交易日收盤後自動更新。本站僅供參考，投資請自行評估風險。</p>
+<div class="panel" id="panel-mine">
+<section><h2>我的持股計算機</h2>
+<p class="sub">把你買的 ETF 和張數加進來，自動算共花多少錢、可以領多少配息。資料只存在這台裝置的瀏覽器，下次打開還在，不會上傳。</p>
+<div class="controls">
+<input id="mineQ" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="搜尋要加入的 ETF，例如 0056、元大高股息">
+</div>
+<div class="suggest" id="mineSuggest"></div>
+<div id="mineList"></div>
+<div id="mineSummary"></div>
+<p class="sub">算法：成本＝張數×1000×股價；預估年配息＝張數×1000×近一年配息總額；月均＝年配息÷12、季均＝÷4、半年＝÷2。實際入帳時間依各檔配息頻率（月配每月、季配每季、半年配每半年、年配每年），金額以近一年配息估算，配息會變動、不保證且可能包含本金，僅供參考。</p>
+</section>
+</div>
+<p class="warn">警語：配息不保證，金額可能變動且可能包含本金；漲幅為價格漲幅、不含配息。指標以未還原收盤價計算，除息跳空會影響。成分股權重為 MoneyDJ 持股明細（資料日期標示於各檔詳情），抓不到的標示尚無資料。資料來源：證交所、櫃買中心公開資料，歷史K線與配息事件為 Yahoo Finance 延遲資料；每個交易日收盤後自動更新。本站僅供參考，投資請自行評估風險。</p>
 </main>
 <dialog id="detail"></dialog>
 <script>
@@ -308,8 +340,9 @@ async function showDetail(code){
  <div class="row"><span>成立 / 上市日期</span><b>${e.founded||'尚無資料'} / ${e.listed||'尚無資料'}${e.listed_approx?'（上市日為最早行情日）':''}</b></div>
  <div class="row"><span>發行人</span><b>${e.issuer||'尚無資料'}</b></div>
  <div class="row"><span>追蹤指數</span><b>${e.index||'尚無資料'}</b></div>
- <div class="row"><span>成分股</span><b>尚無資料（無統一公開來源，請至發行投信官網查持股明細）</b></div>
+ <h3 class="sec">成分股（各占多少%）</h3><div id="holdings"><p class="sub">載入中…</p></div>
  <h3 class="sec">近2年配息紀錄</h3><div id="divHist"><p class="sub">載入中…</p></div>
+ <div class="controls" style="margin-top:12px"><button class="addbtn" onclick="addMine('${e.code}');document.getElementById('detail').close();switchTab('mine')">＋ 加入我的計算機（1 張）</button></div>
  <p class="sub">價格漲幅不含配息；配息不保證。</p>`;
  $('detail').showModal();
  $('rangeTabs').addEventListener('click',ev=>{if(!ev.target.dataset.r)return;rangeDays=+ev.target.dataset.r;
@@ -325,7 +358,88 @@ async function showDetail(code){
   `<div class="table-wrap"><table><tr><th>除息日</th><th>每股配息</th></tr>`+
   [...det.div_history].reverse().map(x=>`<tr><td>${x[0]}</td><td>${fmt(x[1],3)} 元</td></tr>`).join('')+'</table></div>'
   :'<p class="sub">近2年無配息紀錄或尚無資料</p>'}
+ const hd=$('holdings');
+ if(hd){const h=det&&det.holdings;
+  if(h&&h.items&&h.items.length){
+   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+   const sum=h.items.reduce((a,x)=>a+(x[2]||0),0);
+   const mx=Math.max(...h.items.map(x=>Math.abs(x[2]||0)),0.01);
+   hd.innerHTML=`<p class="sub">資料日期 ${esc(h.date||'尚無資料')}・來源 ${esc(h.source||'MoneyDJ 持股明細')}・共 ${h.items.length} 檔，權重合計約 ${sum.toFixed(2)}%（槓桿/反向型含期貨，合計可能超過或低於 100%）</p>
+   <div class="hold-wrap"><table><thead><tr><th>成分股</th><th>代號</th><th>權重</th><th>持有股數</th></tr></thead><tbody>`+
+   h.items.map(x=>`<tr><td>${esc(x[1])}<div class="wbar"><i style="width:${Math.min(100,Math.abs(x[2]||0)/mx*100).toFixed(1)}%"></i></div></td><td>${esc(x[0]||'—')}</td><td><b>${fmt(x[2])}%</b></td><td>${x[3]==null?'尚無資料':Math.round(x[3]).toLocaleString()}</td></tr>`).join('')+
+   '</tbody></table></div><p class="sub">權重為占基金淨資產比例，每日隨價格與申贖變動，以發行投信公告為準。</p>';
+  }else hd.innerHTML='<p class="sub">成分股：尚無資料（來源未揭露此檔持股明細，請至發行投信官網查）</p>'}
  drawDetailCharts();
+}
+const MINE_KEY='tw-etf-my-holdings-v1';
+let MINE=[];
+try{MINE=JSON.parse(localStorage.getItem(MINE_KEY)||'[]').filter(x=>x&&x.code&&x.lots>0)}catch(err){MINE=[]}
+function saveMine(){try{localStorage.setItem(MINE_KEY,JSON.stringify(MINE))}catch(err){}}
+function escHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function mineRows(){
+ return MINE.map(m=>{const e=DATA.find(x=>x.code===m.code);if(!e)return null;
+  const cost=e.price>0?m.lots*1000*e.price:null;
+  const annual=e.div_annual>0?m.lots*1000*e.div_annual:0;
+  return {e,lots:m.lots,cost,annual};}).filter(Boolean);
+}
+function renderMine(){
+ const box=$('mineList'),sum=$('mineSummary');if(!box)return;
+ if(!DATA.length){box.innerHTML='<p class="sub">資料載入中…</p>';return}
+ const rows=mineRows();
+ if(!rows.length){
+  box.innerHTML=`<div class="empty">還沒有加入任何 ETF<br>在上面搜尋代號或名稱，點一下就加入，再填你買了幾張。<br><button class="addbtn" onclick="quickAddCombo()" style="margin-top:10px">先加入 0056＋00878＋00919 各 10 張試算</button></div>`;
+  sum.innerHTML='';return;
+ }
+ const totalCost=rows.reduce((a,r)=>a+(r.cost||0),0);
+ const totalAnnual=rows.reduce((a,r)=>a+r.annual,0);
+ const totalLots=rows.reduce((a,r)=>a+r.lots,0);
+ box.innerHTML=rows.map(r=>`<div class="mine-row">
+  <div class="grow"><b>${escHtml(r.e.code)} ${escHtml(r.e.name)}</b><div class="code">${escHtml(r.e.div_freq||'尚無資料')}・股價 ${fmt(r.e.price)}・近一年配息 ${r.e.div_annual>0?fmt(r.e.div_annual,3)+' 元/股':'尚無資料'}</div>
+  <div class="sub">成本 ${r.cost==null?'尚無資料':money(r.cost)}（占 ${totalCost>0&&r.cost!=null?(r.cost/totalCost*100).toFixed(1):'0.0'}%）・預估年配息 ${money(r.annual)}・月均約 ${money(r.annual/12)}</div></div>
+  <button class="stepbtn" onclick="stepMine('${r.e.code}',-1)" aria-label="減少一張">−</button>
+  <input type="number" min="0" step="1" value="${r.lots}" onchange="setMine('${r.e.code}',this.value)" aria-label="${escHtml(r.e.code)} 持有張數">
+  <span class="code">張</span>
+  <button class="stepbtn" onclick="stepMine('${r.e.code}',1)" aria-label="增加一張">＋</button>
+  <button class="delbtn" onclick="delMine('${r.e.code}')">刪除</button>
+ </div>`).join('');
+ const freqs=[['月配','每月約領',12],['季配','每季約領',4],['半年配','每半年約領',2],['年配','每年約領',1],['近一年無配息','近一年無配息',0]];
+ const groupHtml=freqs.map(([f,label,div])=>{
+  const g=rows.filter(r=>(r.e.div_freq||'近一年無配息')===f);
+  if(!g.length)return '';
+  const ga=g.reduce((a,r)=>a+r.annual,0),gc=g.reduce((a,r)=>a+(r.cost||0),0);
+  return `<tr><td>${f}（${g.length} 檔）</td><td>${money(gc)}</td><td>${money(ga)}</td><td><b>${div?money(ga/div):'0 元'}</b><br><span class="code">${label}</span></td></tr>`;
+ }).join('');
+ sum.innerHTML=`<div class="combo-sum"><div class="big">共 ${rows.length} 檔・${totalLots.toLocaleString()} 張・共花約 <span class="acc">${money(totalCost)}</span></div>
+ <div class="sub">預估配息：每月平均約 ${money(totalAnnual/12)}、每季平均約 ${money(totalAnnual/4)}、每半年平均約 ${money(totalAnnual/2)}、每年約 ${money(totalAnnual)}。實際入帳依各檔頻率，見下方分組。</div></div>
+ <div class="sumgrid">
+ <div class="stat"><b>${money(totalAnnual/12)}</b><span>月均配息</span></div>
+ <div class="stat"><b>${money(totalAnnual/4)}</b><span>季均配息</span></div>
+ <div class="stat"><b>${money(totalAnnual/2)}</b><span>半年均配息</span></div>
+ <div class="stat"><b>${money(totalAnnual)}</b><span>年配息</span></div>
+ </div>
+ <h3 class="sec">依配息頻率分組</h3>
+ <div class="table-wrap"><table><tr><th>頻率</th><th>成本小計</th><th>年配息小計</th><th>每次約領</th></tr>${groupHtml}</table></div>
+ <div class="controls" style="margin-top:12px"><button class="delbtn" onclick="clearMine()">全部清除</button></div>`;
+}
+function addMine(code,lots){
+ const ex=MINE.find(m=>m.code===code);
+ if(ex)ex.lots=Math.round((ex.lots+(lots||1))*100)/100;
+ else MINE.push({code,lots:lots||1});
+ saveMine();renderMine();
+}
+function quickAddCombo(){['0056','00878','00919'].forEach(c=>{if(!MINE.find(m=>m.code===c))MINE.push({code:c,lots:10})});saveMine();renderMine()}
+function setMine(code,v){const n=parseFloat(v);const m=MINE.find(x=>x.code===code);if(!m)return;
+ if(!(n>0))MINE=MINE.filter(x=>x.code!==code);else m.lots=Math.round(n*100)/100;
+ saveMine();renderMine()}
+function stepMine(code,d){const m=MINE.find(x=>x.code===code);if(!m)return;setMine(code,m.lots+d)}
+function delMine(code){MINE=MINE.filter(x=>x.code!==code);saveMine();renderMine()}
+function clearMine(){MINE=[];saveMine();renderMine()}
+function renderMineSuggest(){
+ const q=normQ($('mineQ').value),box=$('mineSuggest');
+ if(!q||!DATA.length){box.innerHTML='';return}
+ const list=DATA.filter(e=>matchQ(e,q)).slice(0,8);
+ box.innerHTML=list.length?list.map(e=>`<button onclick="addMine('${e.code}');document.getElementById('mineQ').value='';renderMineSuggest()">＋ 加入 ${escHtml(e.code)} ${escHtml(e.name)}<span class="code">・${escHtml(e.div_freq||'')}・股價 ${fmt(e.price)}</span></button>`).join('')
+ :'<p class="sub">查無符合的 ETF，換個代號或名稱試試</p>';
 }
 fetch('data.json?v='+Date.now()).then(r=>r.json()).then(d=>{
  DATA=d.etfs;META=d;
@@ -334,7 +448,7 @@ fetch('data.json?v='+Date.now()).then(r=>r.json()).then(d=>{
  const c=f=>DATA.filter(e=>e.div_freq===f).length;
  $('stats').innerHTML=[['全部 ETF',d.count,''],['月配',c('月配'),'月配'],['季配',c('季配'),'季配'],['半年配',c('半年配'),'半年配'],['年配',c('年配'),'年配'],['近一年無配息',c('近一年無配息'),'近一年無配息']]
   .map(x=>`<button type="button" class="stat${x[2]===$('freq').value?' on':''}" data-freq="${x[2]}" aria-pressed="${x[2]===$('freq').value}" title="點選篩選：${x[0]}"><b>${x[1]}</b><span>${x[0]}</span></button>`).join('');
- render();combo();renderOverview();renderGroup();
+ render();combo();renderOverview();renderGroup();renderMine();
 }).catch(err=>{$('meta').textContent='資料載入失敗，請稍後重新整理。'});
 function switchTab(name){
  document.querySelectorAll('#mainTabs .tab').forEach(t=>t.classList.toggle('on',t.dataset.tab===name));
@@ -354,6 +468,13 @@ $('stats').addEventListener('click',ev=>{
 $('target').addEventListener('input',()=>{combo();render()});
 $('target').addEventListener('change',()=>{$('target').value=getTarget();combo();render()});
 ['needQ','needSort'].forEach(id=>$(id).addEventListener('input',()=>renderNeedTable()));
+$('mineQ').addEventListener('input',renderMineSuggest);
+$('targetChips').addEventListener('click',ev=>{if(!ev.target.dataset.t)return;
+ $('target').value=ev.target.dataset.t;
+ document.querySelectorAll('#targetChips .chip').forEach(c=>c.classList.toggle('on',c===ev.target));
+ combo();render()});
+$('target').addEventListener('input',()=>{
+ document.querySelectorAll('#targetChips .chip').forEach(c=>c.classList.toggle('on',+c.dataset.t===+$('target').value))});
 $('signals').addEventListener('click',ev=>{if(ev.target.dataset.s===undefined)return;
  signal=ev.target.dataset.s;document.querySelectorAll('#signals .chip').forEach(c=>c.classList.toggle('on',c===ev.target));render()});
 $('ovTabs').addEventListener('click',ev=>{if(!ev.target.dataset.ov)return;ovTab=ev.target.dataset.ov;
