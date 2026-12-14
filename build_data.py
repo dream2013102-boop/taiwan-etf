@@ -191,7 +191,13 @@ def fetch_history(etf):
             return etf, detail
         except Exception as e:
             if attempt == 2:
-                etf['error'] = str(e)[:80]; return etf, None
+                etf['error'] = str(e)[:80]
+                etf.setdefault('div_freq', '近一年無配息')
+                etf.setdefault('div_annual', 0)
+                etf.setdefault('div_count_1y', 0)
+                etf.setdefault('yield', 0)
+                return etf, {'closes': [], 'dates': [], 'weekly': [], 'weekly_start': None,
+                             'series': {}, 'div_history': []}
             time.sleep(1 + attempt)
     return etf, None
 

@@ -136,6 +136,7 @@ const fmt=(v,d=2)=>v==null||isNaN(v)?'尚無資料':Number(v).toFixed(d);
 const pct=v=>v==null||isNaN(v)?'尚無資料':(v>0?'+':'')+Number(v).toFixed(2)+'%';
 const cls=v=>v>0?'up':v<0?'dn':'';
 const money=v=>Math.round(v).toLocaleString()+' 元';
+function getTarget(){const v=+$('target').value;return v>=1000?v:30000}
 function monthlyNeed(e,target){
  if(!(target>0)||!(e.div_annual>0)||!(e.price>0))return null;
  const monthlyPerLot=e.div_annual/12*1000;
@@ -161,7 +162,7 @@ function maLine(e){const m=(n,v)=>v==null?`${n} 尚無資料`:`${v>=0?'站上':'
 function rankTable(list,cols){
  if(!list.length)return '<p class="sub">目前無符合的 ETF</p>';
  return `<div class="table-wrap"><table class="rank"><tr><th>ETF</th>${cols.map(c=>`<th>${c[0]}</th>`).join('')}</tr>`+
- list.map(e=>`<tr><td onclick="showDetail('${e.code}')">${e.code} ${e.name}</td>${cols.map(c=>`<td class="${c[2]?cls(e[c[1]]):''}">${c[2]?pct(e[c[1]]):fmt(e[c[1]],c[3]??2)}</td>`).join('')}</tr>`).join('')+'</table></div>'}
+ list.map(e=>`<tr><td onclick="showDetail('${e.code}')">${e.code} ${e.name}</td>${cols.map(c=>`<td class="${c[2]?cls(e[c[1]]):''}">${typeof e[c[1]]==='string'?e[c[1]]:c[2]?pct(e[c[1]]):fmt(e[c[1]],c[3]??2)}</td>`).join('')}</tr>`).join('')+'</table></div>'}
 function renderOverview(){
  let list=[],cols=[['股價','price'],['今日','change_pct',1],['近月','ret20',1],['近季','ret60',1],['K值','k',0,1],['RSI','rsi',0,1]];
  if(ovTab==='ret20')list=[...DATA].filter(e=>e.ret20!=null).sort((a,b)=>b.ret20-a.ret20).slice(0,10);
@@ -173,10 +174,10 @@ function renderOverview(){
 function renderGroup(){
  const core=['0050','006208','0051','00692','00850','00922','00923','00713'];
  let list=[];
- if(grpTab==='monthly')list=DATA.filter(e=>e.div_freq==='月配').sort((a,b)=>b.yield-a.yield).slice(0,8);
- if(grpTab==='quarterly')list=DATA.filter(e=>e.div_freq==='季配').sort((a,b)=>b.yield-a.yield).slice(0,8);
+ if(grpTab==='monthly')list=DATA.filter(e=>e.div_freq==='月配').sort((a,b)=>(b.yield||0)-(a.yield||0)).slice(0,8);
+ if(grpTab==='quarterly')list=DATA.filter(e=>e.div_freq==='季配').sort((a,b)=>(b.yield||0)-(a.yield||0)).slice(0,8);
  if(grpTab==='core')list=core.map(c=>DATA.find(e=>e.code===c)).filter(Boolean);
- if(grpTab==='bondm')list=DATA.filter(e=>e.div_freq==='月配'&&(e.category==='債券'||e.category==='主動債券')).sort((a,b)=>b.yield-a.yield).slice(0,8);
+ if(grpTab==='bondm')list=DATA.filter(e=>e.div_freq==='月配'&&(e.category==='債券'||e.category==='主動債券')).sort((a,b)=>(b.yield||0)-(a.yield||0)).slice(0,8);
  $('group').innerHTML=rankTable(list,[['股價','price'],['近月','ret20',1],['近1年','ret250',1],['殖利率%','yield'],['配息頻率','div_freq',0,0]]);
 }
 function syncStats(fr){
@@ -187,8 +188,8 @@ function syncStats(fr){
  });
 }
 function render(){
- const q=$('q').value.trim(),fr=$('freq').value,cat=$('cat').value,so=$('sort').value,target=+$('target').value||30000;
- let list=DATA.filter(e=>(!q||e.code.includes(q)||e.name.includes(q))&&(!fr||e.div_freq===fr)&&(!cat||e.category===cat));
+ const q=$('q').value.trim().toUpperCase(),fr=$('freq').value,cat=$('cat').value,so=$('sort').value,target=getTarget();
+ let list=DATA.filter(e=>(!q||e.code.toUpperCase().includes(q)||e.name.toUpperCase().includes(q))&&(!fr||e.div_freq===fr)&&(!cat||e.category===cat));
  if(signal==='kd_cross')list=list.filter(e=>e.kd_cross);
  if(signal==='kdlow')list=list.filter(e=>e.k!=null&&e.k<20);
  if(signal==='rsi_low')list=list.filter(e=>e.rsi!=null&&e.rsi<30);
@@ -210,7 +211,7 @@ function render(){
  ||'<p class="sub">查無符合的 ETF</p>';
 }
 function combo(){
- const target=+$('target').value||30000;
+ const target=getTarget();
  const rows=['0056','00878','00919'].map(c=>DATA.find(e=>e.code===c)).filter(Boolean);
  const share=target/rows.length;
  let totalCost=0,totalLots=0,totalMonthly=0;
@@ -226,9 +227,9 @@ function combo(){
  renderNeedTable(target);
 }
 function renderNeedTable(target){
- target=target||(+$('target').value||30000);
- const q=$('needQ').value.trim(),so=$('needSort').value;
- let list=DATA.filter(e=>!q||e.code.includes(q)||e.name.includes(q));
+ target=target||getTarget();
+ const q=$('needQ').value.trim().toUpperCase(),so=$('needSort').value;
+ let list=DATA.filter(e=>!q||e.code.toUpperCase().includes(q)||e.name.toUpperCase().includes(q));
  const val=(e,k)=>{const n=monthlyNeed(e,target);return k==='cost'?(n?n.cost:null):k==='lots'?(n?n.lots:null):e[k]};
  list.sort((a,b)=>{
   if(so==='code')return a.code.localeCompare(b.code);
@@ -262,9 +263,9 @@ function drawLines(cv,seriesList){
 }
 function drawDetailCharts(){
  const e=DATA.find(x=>x.code===curCode);if(!e||!DETAIL)return;
- const det=DETAIL[curCode];if(!det)return;
+ const det=DETAIL[curCode];if(!det||!det.closes||!det.closes.length){const el=$('rangeLabel');if(el)el.textContent='尚無資料（新掛牌，歷史資料不足）';return}
  let closes,datesLabel;
- if(rangeDays===9999){closes=det.weekly;datesLabel=(det.weekly_start||'')+' ~ '+(e.hist_date||'')+'（週線，近5年）'}
+ if(rangeDays===9999){closes=det.weekly;datesLabel=(det.weekly_start||'')+' ~ '+(e.hist_date||'')+'（週線，近5年，不疊均線）'}
  else{closes=det.closes.slice(-rangeDays);const ds=det.dates.slice(-rangeDays);
   datesLabel=(ds[0]||'')+' ~ '+(ds[ds.length-1]||'')}
  const list=[{data:closes,color:'#ffb020',width:2}];
@@ -279,7 +280,7 @@ function drawDetailCharts(){
 }
 async function showDetail(code){
  const e=DATA.find(x=>x.code===code);if(!e)return;curCode=code;rangeDays=250;
- const target=+$('target').value||30000;
+ const target=getTarget();
  const lots=lotsFor(e,target);
  $('detail').innerHTML=`<button class="close" onclick="document.getElementById('detail').close()">×</button>
  <h2>${e.name} <span class="code">${e.code}・${e.market}・${e.category||''}</span></h2>
@@ -326,6 +327,7 @@ async function showDetail(code){
 }
 fetch('data.json?v='+Date.now()).then(r=>r.json()).then(d=>{
  DATA=d.etfs;META=d;
+ DATA.forEach(e=>{if(!e.div_freq)e.div_freq='近一年無配息';if(e.div_annual==null)e.div_annual=0;if(e.yield==null)e.yield=0});
  $('meta').textContent=`共 ${d.count} 檔上市櫃 ETF・資料更新 ${d.generated_at.replace('T',' ').slice(0,16)}・${d.source}`;
  const c=f=>DATA.filter(e=>e.div_freq===f).length;
  $('stats').innerHTML=[['全部 ETF',d.count,''],['月配',c('月配'),'月配'],['季配',c('季配'),'季配'],['半年配',c('半年配'),'半年配'],['年配',c('年配'),'年配'],['近一年無配息',c('近一年無配息'),'近一年無配息']]
@@ -348,6 +350,7 @@ $('stats').addEventListener('click',ev=>{
  switchTab('all');
 });
 $('target').addEventListener('input',()=>{combo();render()});
+$('target').addEventListener('change',()=>{$('target').value=getTarget();combo();render()});
 ['needQ','needSort'].forEach(id=>$(id).addEventListener('input',()=>renderNeedTable()));
 $('signals').addEventListener('click',ev=>{if(ev.target.dataset.s===undefined)return;
  signal=ev.target.dataset.s;document.querySelectorAll('#signals .chip').forEach(c=>c.classList.toggle('on',c===ev.target));render()});
