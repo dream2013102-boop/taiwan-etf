@@ -35,6 +35,12 @@ td:first-child,th:first-child{text-align:left;white-space:normal;min-width:150px
 .rank td:first-child{min-width:170px;cursor:pointer}
 dialog{background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:18px;max-width:680px;width:calc(100% - 24px);padding:20px;max-height:92vh;overflow-y:auto}
 dialog::backdrop{background:rgba(0,0,0,.65)}button.close{float:right;background:none;border:none;color:var(--mut);font-size:22px;cursor:pointer}
+.tabs{position:sticky;top:0;z-index:5;display:flex;gap:8px;background:var(--bg);padding:10px 0}
+.tab{flex:1;border:1px solid var(--line);background:var(--card);color:var(--mut);border-radius:12px;padding:12px 6px;font-size:16px;cursor:pointer}
+.tab.on{background:var(--acc);color:#111;border-color:var(--acc);font-weight:800}
+.panel{display:none}.panel.on{display:block}
+.big{font-size:20px;font-weight:800;line-height:1.5}.big .acc{color:var(--acc)}
+.combo-sum{background:#2a2113;border:1px solid #57451d;border-radius:12px;padding:12px;margin:10px 0}
 .warn{color:var(--mut);font-size:12px;line-height:1.7;margin-top:18px}
 canvas{width:100%;height:200px;display:block}canvas.mini{height:90px}
 .legend{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin:6px 0}
@@ -59,11 +65,17 @@ canvas{width:100%;height:200px;display:block}canvas.mini{height:90px}
 <header><h1>台灣ETF成效</h1><div class="sub" id="meta">載入中…</div></header>
 <main>
 <div class="stats" id="stats"></div>
-
-<section><h2>月領試算</h2>
-<div class="controls"><label>目標月領（元）<input id="target" type="number" value="30000" min="1000" step="1000" style="width:130px"></label></div>
+<nav class="tabs" id="mainTabs">
+<button class="tab" data-tab="overview">總覽</button>
+<button class="tab on" data-tab="calc">月領試算</button>
+<button class="tab" data-tab="all">全部 ETF</button>
+</nav>
+<div class="panel on" id="panel-calc">
+<section><h2>想每個月領多少？</h2>
+<div class="controls"><label>每個月想領（元）<input id="target" type="number" value="30000" min="1000" step="1000" style="width:130px"></label></div>
+<p class="sub">下面用 0056＋00878＋00919 三檔平均分攤：<b>每一檔只負責目標的 1/3</b>，三檔加起來才是你要的月領，不是 3 倍。</p>
 <div id="combo"></div>
-<h3 class="sec">每一檔 ETF：月領達標需買幾張</h3>
+<h3 class="sec">只買一檔的話，要買幾張？（每一檔都可查）</h3>
 <div class="controls">
 <input id="needQ" type="search" placeholder="查代號或名稱，例如 0056、元大高股息">
 <select id="needSort"><option value="cost">依達標成本低→高</option><option value="lots">依需買張數少→多</option><option value="yield">依殖利率高→低</option><option value="code">依代號</option></select>
@@ -71,7 +83,8 @@ canvas{width:100%;height:200px;display:block}canvas.mini{height:90px}
 <p class="sub" id="needCount"></p>
 <div id="cheapest"></div>
 <p class="sub">公式：月均配息／股＝近一年配息總額÷12；需買張數＝目標月領÷（月均配息×1000），無條件進位到整張；約需金額＝張數×1000×股價。以近一年實際配息估算，配息金額會變動、不保證且可能包含本金，試算僅供參考。近一年無配息或股價缺資料者標示尚無資料。</p></section>
-
+</div>
+<div class="panel" id="panel-overview">
 <section><h2>總覽</h2>
 <div class="chips" id="ovTabs">
 <button class="chip on" data-ov="ret20">漲幅排行（近20日）</button>
@@ -89,7 +102,8 @@ canvas{width:100%;height:200px;display:block}canvas.mini{height:90px}
 </div>
 <div id="group"></div>
 </section>
-
+</div>
+<div class="panel" id="panel-all">
 <section id="allEtf"><h2>全部 ETF</h2>
 <div class="controls">
 <input id="q" type="search" placeholder="搜尋代號或名稱，例如 0050、元大">
@@ -109,6 +123,7 @@ canvas{width:100%;height:200px;display:block}canvas.mini{height:90px}
 <p class="sub" id="count"></p>
 <div class="grid" id="grid"></div>
 </section>
+</div>
 <p class="warn">警語：配息不保證，金額可能變動且可能包含本金；漲幅為價格漲幅、不含配息。指標以未還原收盤價計算，除息跳空會影響。成分股無統一公開資料來源（各投信官網逐檔揭露），公開版標示尚無資料。資料來源：證交所、櫃買中心公開資料，歷史K線與配息事件為 Yahoo Finance 延遲資料；每個交易日收盤後自動更新。本站僅供參考，投資請自行評估風險。</p>
 </main>
 <dialog id="detail"></dialog>
@@ -187,26 +202,27 @@ function render(){
  syncStats(fr);
  $('count').textContent=`共 ${list.length} 檔（點卡片看詳情）`;
  $('grid').innerHTML=list.slice(0,1000).map(e=>`<article class="card" onclick="showDetail('${e.code}')">
- <h3>${e.name}</h3><div class="code">${e.code}・${e.market}・${e.category||''}・${e.div_freq||'尚無資料'}</div>
- <div class="price">${fmt(e.price)} <span class="${cls(e.change_pct)}" style="font-size:15px">${pct(e.change_pct)}</span></div>
- <div>${tags(e)}</div>
- <div class="row"><span>近月 / 近季 / 近1年</span><b><span class="${cls(e.ret20)}">${pct(e.ret20)}</span> / <span class="${cls(e.ret60)}">${pct(e.ret60)}</span> / <span class="${cls(e.ret250)}">${pct(e.ret250)}</span></b></div>
- <div class="row"><span>KD / RSI / MACD柱</span><b>${fmt(e.k,1)}/${fmt(e.d,1)}・${fmt(e.rsi,1)}・${fmt(e.macd_hist,3)}</b></div>
- <div class="row"><span>近一年配息 / 殖利率</span><b>${fmt(e.div_annual,3)} 元・${fmt(e.yield)}%</b></div>
- <div class="row"><span>均線位置</span><b style="font-size:12px">${maLine(e)}</b></div>
- <div class="row need"><span>月領試算</span><b>${needText(e,target)}</b></div></article>`).join('')
+ <h3>${e.name}</h3><div class="code">${e.code}・${e.div_freq||'尚無資料'}・${e.category||''}</div>
+ <div class="price">${fmt(e.price)} <span class="${cls(e.change_pct)}" style="font-size:15px">今天 ${pct(e.change_pct)}</span></div>
+ <div class="row"><span>近一年配息</span><b>${fmt(e.div_annual,3)} 元（殖利率 ${fmt(e.yield)}%）</b></div>
+ <div class="row need"><span>只買這檔</span><b>${needText(e,target)}</b></div>
+ <div class="sub">點卡片看圖表和詳細指標</div></article>`).join('')
  ||'<p class="sub">查無符合的 ETF</p>';
 }
 function combo(){
  const target=+$('target').value||30000;
  const rows=['0056','00878','00919'].map(c=>DATA.find(e=>e.code===c)).filter(Boolean);
- let total=0;
+ const share=target/rows.length;
+ let totalCost=0,totalLots=0,totalMonthly=0;
  const html=rows.map(e=>{
-   const lots=lotsFor(e,target/rows.length)||0;
-   const cost=lots*1000*(e.price||0); total+=cost;
-   return `<tr><td>${e.code} ${e.name}</td><td>${fmt(e.price)}</td><td>${fmt(e.div_annual,3)}</td><td>${lots} 張</td><td>${money(cost)}</td></tr>`}).join('');
- $('combo').innerHTML=`<div class="table-wrap"><table><tr><th>組合（0056+00878+00919 平均分攤）</th><th>股價</th><th>近一年配息/股</th><th>約需張數</th><th>約需金額</th></tr>${html}
- <tr><td><b>合計</b></td><td></td><td></td><td></td><td><b>${money(total)}</b></td></tr></table></div>`;
+   const n=monthlyNeed(e,share);
+   const lots=n?n.lots:0, cost=n?n.cost:0, monthly=n?lots*n.monthlyPerLot:0;
+   totalCost+=cost; totalLots+=lots; totalMonthly+=monthly;
+   return `<tr><td>${e.code} ${e.name}</td><td>約 ${Math.round(monthly).toLocaleString()} 元</td><td>${lots} 張</td><td>${money(cost)}</td></tr>`}).join('');
+ $('combo').innerHTML=`<div class="combo-sum"><div class="big">三檔合計：每月約領 <span class="acc">${Math.round(totalMonthly).toLocaleString()} 元</span></div>
+ <div class="sub">目標 ${target.toLocaleString()} 元 ÷ 3 檔，每檔負責約 ${Math.round(share).toLocaleString()} 元；共買 ${totalLots} 張，約需 ${money(totalCost)}。因張數要買整張，實際估算會略高於目標。</div></div>
+ <div class="table-wrap"><table><tr><th>買哪一檔</th><th>這檔每月約領</th><th>買幾張</th><th>約需金額</th></tr>${html}
+ <tr><td><b>三檔合計</b></td><td><b>約 ${Math.round(totalMonthly).toLocaleString()} 元/月</b></td><td><b>${totalLots} 張</b></td><td><b>${money(totalCost)}</b></td></tr></table></div>`;
  renderNeedTable(target);
 }
 function renderNeedTable(target){
@@ -316,6 +332,12 @@ fetch('data.json?v='+Date.now()).then(r=>r.json()).then(d=>{
   .map(x=>`<button type="button" class="stat${x[2]===$('freq').value?' on':''}" data-freq="${x[2]}" aria-pressed="${x[2]===$('freq').value}" title="點選篩選：${x[0]}"><b>${x[1]}</b><span>${x[0]}</span></button>`).join('');
  render();combo();renderOverview();renderGroup();
 }).catch(err=>{$('meta').textContent='資料載入失敗，請稍後重新整理。'});
+function switchTab(name){
+ document.querySelectorAll('#mainTabs .tab').forEach(t=>t.classList.toggle('on',t.dataset.tab===name));
+ document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('on',p.id==='panel-'+name));
+ window.scrollTo({top:0,behavior:'smooth'});
+}
+$('mainTabs').addEventListener('click',ev=>{if(ev.target.dataset.tab)switchTab(ev.target.dataset.tab)});
 ['q','freq','cat','sort'].forEach(id=>$(id).addEventListener('input',render));
 $('stats').addEventListener('click',ev=>{
  const card=ev.target.closest('[data-freq]');if(!card)return;
@@ -323,7 +345,7 @@ $('stats').addEventListener('click',ev=>{
  $('q').value='';$('cat').value='';signal='';
  document.querySelectorAll('#signals .chip').forEach(ch=>ch.classList.toggle('on',ch.dataset.s===''));
  render();
- $('allEtf').scrollIntoView({behavior:'smooth',block:'start'});
+ switchTab('all');
 });
 $('target').addEventListener('input',()=>{combo();render()});
 ['needQ','needSort'].forEach(id=>$(id).addEventListener('input',()=>renderNeedTable()));
