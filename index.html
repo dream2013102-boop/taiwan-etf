@@ -35,6 +35,7 @@ td:first-child,th:first-child{text-align:left;white-space:normal;min-width:150px
 .hold-wrap td:first-child{min-width:120px;white-space:normal;overflow-wrap:anywhere}
 .wbar{height:5px;background:#263242;border-radius:3px;margin-top:3px}.wbar i{display:block;height:5px;background:var(--acc);border-radius:3px}.all-wrap thead th{position:sticky;top:0;background:var(--card);z-index:1}
 .need{background:#2a2113;border:1px solid #57451d;border-radius:10px;padding:7px 9px;margin-top:8px}
+.payout{white-space:normal;min-width:210px;line-height:1.5}
 .need span{color:var(--acc)}.need b{color:var(--tx)}
 .rank td:first-child{min-width:170px;cursor:pointer}
 dialog{background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:18px;max-width:680px;width:calc(100% - 24px);padding:20px;max-height:92vh;overflow-y:auto}
@@ -102,7 +103,7 @@ canvas{width:100%;height:200px;display:block}canvas.mini{height:90px}
 </div>
 <p class="sub" id="needCount"></p>
 <div id="cheapest"></div>
-<p class="sub">公式：月均配息／股＝近一年配息總額÷12；需買張數＝目標月領÷（月均配息×1000），無條件進位到整張；約需金額＝張數×1000×股價；實際每月約領＝張數×每張月均配息（因買整張，會略高於目標）。以近一年實際配息估算，配息金額會變動、不保證且可能包含本金，試算僅供參考。近一年無配息或股價缺資料者標示尚無資料。</p></section>
+<p class="sub">公式：月均換算＝近一年配息總額÷12（只是換算，不代表每月入帳）；實際每次約領依頻率：月配每月領月均、季配每季領月均×3、半年配每半年領月均×6、年配每年領月均×12。需買張數＝目標月領÷（月均換算×1000），無條件進位到整張；約需金額＝張數×1000×股價（因買整張，月均換算會略高於目標）。以近一年實際配息估算，配息金額會變動、不保證且可能包含本金，試算僅供參考。近一年無配息或股價缺資料者標示尚無資料。</p></section>
 </div>
 <div class="panel" id="panel-overview">
 <section><h2>總覽</h2>
@@ -169,17 +170,35 @@ const pct=v=>v==null||isNaN(v)?'尚無資料':(v>0?'+':'')+Number(v).toFixed(2)+
 const cls=v=>v>0?'up':v<0?'dn':'';
 const money=v=>Math.round(v).toLocaleString()+' 元';
 function getTarget(){const v=+$('target').value;return v>=1000?v:30000}
+const FREQ_INFO={'月配':{times:12,per:'每月'},'季配':{times:4,per:'每季'},'半年配':{times:2,per:'每半年'},'年配':{times:1,per:'每年'}};
+function freqInfo(e){return FREQ_INFO[e.div_freq]||null}
+function payoutText(e,monthly){
+ const fi=freqInfo(e);
+ if(!fi||!(monthly>=0))return '尚無資料';
+ const each=monthly*12/fi.times;
+ if(fi.times===12)return `${e.div_freq}・每月約領 ${Math.round(each).toLocaleString()} 元`;
+ return `${e.div_freq}・${fi.per}約領 ${Math.round(each).toLocaleString()} 元（月均換算 ${Math.round(monthly).toLocaleString()} 元）`;
+}
+function perLotText(e,monthlyPerLot){
+ const fi=freqInfo(e);
+ if(!fi)return '尚無資料';
+ const each=monthlyPerLot*12/fi.times;
+ if(fi.times===12)return `每張每月約 ${Math.round(each).toLocaleString()} 元`;
+ return `每張${fi.per}約 ${Math.round(each).toLocaleString()} 元（月均換算 ${Math.round(monthlyPerLot).toLocaleString()} 元）`;
+}
 function monthlyNeed(e,target){
  if(!(target>0)||!(e.div_annual>0)||!(e.price>0))return null;
  const monthlyPerLot=e.div_annual/12*1000;
  const lots=Math.ceil(target/monthlyPerLot);
- return {lots,cost:lots*1000*e.price,monthlyPerLot,actual:lots*monthlyPerLot};
+ const fi=freqInfo(e);
+ const eachPerLot=fi?monthlyPerLot*12/fi.times:null;
+ return {lots,cost:lots*1000*e.price,monthlyPerLot,actual:lots*monthlyPerLot,eachPerLot,eachActual:eachPerLot==null?null:lots*eachPerLot};
 }
 function lotsFor(e,target){const n=monthlyNeed(e,target);return n?n.lots:null}
 function costFor(e,target){const n=monthlyNeed(e,target);return n?n.cost:null}
 function needText(e,target){
  const n=monthlyNeed(e,target);
- return n?`買 ${n.lots.toLocaleString()} 張，每月實際約領 ${Math.round(n.actual).toLocaleString()} 元（${n.lots.toLocaleString()} 張 × 每張每月約 ${Math.round(n.monthlyPerLot).toLocaleString()} 元；目標 ${target.toLocaleString()} 元，約需 ${money(n.cost)}）`:'月領達標張數：尚無資料（近一年無配息或股價缺資料）';
+ return n?`買 ${n.lots.toLocaleString()} 張，${payoutText(e,n.actual)}（${n.lots.toLocaleString()} 張 × ${perLotText(e,n.monthlyPerLot)}；目標月均 ${target.toLocaleString()} 元，約需 ${money(n.cost)}）`:'月領達標張數：尚無資料（近一年無配息或股價缺資料）';
 }
 function normQ(v){return String(v||'').trim().toUpperCase().replace(/[０-９Ａ-Ｚａ-ｚ]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/\s+/g,'')}
 function matchQ(e,q){return !q||normQ(e.code).includes(q)||normQ(e.name).includes(q)||normQ(e.issuer||'').includes(q)}
@@ -253,11 +272,11 @@ function combo(){
    const n=monthlyNeed(e,share);
    const lots=n?n.lots:0, cost=n?n.cost:0, monthly=n?lots*n.monthlyPerLot:0;
    totalCost+=cost; totalLots+=lots; totalMonthly+=monthly;
-   return `<tr><td>${e.code} ${e.name}</td><td>實際約領 ${Math.round(monthly).toLocaleString()} 元/月<br><span class="code">${lots} 張 × 每張每月約 ${n?Math.round(n.monthlyPerLot).toLocaleString():0} 元</span></td><td>${lots} 張</td><td>${money(cost)}</td></tr>`}).join('');
- $('combo').innerHTML=`<div class="combo-sum"><div class="big">三檔合計：實際每月約領 <span class="acc">${Math.round(totalMonthly).toLocaleString()} 元</span></div>
- <div class="sub">目標 ${target.toLocaleString()} 元 ÷ 3 檔，每檔負責約 ${Math.round(share).toLocaleString()} 元；共買 ${totalLots} 張，約需 ${money(totalCost)}。因張數要買整張，實際估算會略高於目標。</div></div>
- <div class="table-wrap"><table><tr><th>買哪一檔</th><th>這檔實際每月約領</th><th>買幾張</th><th>約需金額</th></tr>${html}
- <tr><td><b>三檔合計</b></td><td><b>約 ${Math.round(totalMonthly).toLocaleString()} 元/月</b></td><td><b>${totalLots} 張</b></td><td><b>${money(totalCost)}</b></td></tr></table></div>`;
+   return `<tr><td>${e.code} ${e.name}<br><span class="code">${e.div_freq||'尚無資料'}</span></td><td class="payout">${payoutText(e,monthly)}<br><span class="code">${lots} 張 × ${n?perLotText(e,n.monthlyPerLot):'尚無資料'}</span></td><td>${lots} 張</td><td>${money(cost)}</td></tr>`}).join('');
+ $('combo').innerHTML=`<div class="combo-sum"><div class="big">三檔合計：月均換算約領 <span class="acc">${Math.round(totalMonthly).toLocaleString()} 元</span></div>
+ <div class="sub">目標 ${target.toLocaleString()} 元 ÷ 3 檔，每檔負責約 ${Math.round(share).toLocaleString()} 元；共買 ${totalLots} 張，約需 ${money(totalCost)}。因張數要買整張，月均換算會略高於目標。注意：季配不是每月入帳，而是每季一次領約 3 倍月均，實際每次金額看下表。</div></div>
+ <div class="table-wrap"><table><tr><th>買哪一檔</th><th>這檔每次約領（依配息頻率）</th><th>買幾張</th><th>約需金額</th></tr>${html}
+ <tr><td><b>三檔合計</b></td><td><b>月均換算約 ${Math.round(totalMonthly).toLocaleString()} 元</b></td><td><b>${totalLots} 張</b></td><td><b>${money(totalCost)}</b></td></tr></table></div>`;
  renderNeedTable(target);
 }
 function renderNeedTable(target){
@@ -274,9 +293,9 @@ function renderNeedTable(target){
  });
  const ok=list.filter(e=>monthlyNeed(e,target)).length;
  $('needCount').textContent=`月領 ${target.toLocaleString()} 元：共 ${list.length} 檔，其中 ${ok} 檔可估算、${list.length-ok} 檔尚無資料（點 ETF 看詳情，表格可上下左右滑）`;
- $('cheapest').innerHTML=`<div class="all-wrap"><table class="rank"><thead><tr><th>ETF</th><th>股價</th><th>近一年配息/股</th><th>月均配息/張</th><th>殖利率%</th><th>約需張數</th><th>實際每月約領</th><th>約需金額</th></tr></thead><tbody>`+
+ $('cheapest').innerHTML=`<div class="all-wrap"><table class="rank"><thead><tr><th>ETF</th><th>股價</th><th>近一年配息/股</th><th>每張每次配息</th><th>殖利率%</th><th>約需張數</th><th>每次實際約領（月均換算）</th><th>約需金額</th></tr></thead><tbody>`+
   list.map(e=>{const n=monthlyNeed(e,target);
-   return `<tr><td onclick="showDetail('${e.code}')">${e.code} ${e.name}<br><span class="code">${e.div_freq||'尚無資料'}</span></td><td>${fmt(e.price)}</td><td>${e.div_annual>0?fmt(e.div_annual,3):'尚無資料'}</td><td>${n?money(n.monthlyPerLot):'尚無資料'}</td><td>${fmt(e.yield)}</td><td>${n?n.lots.toLocaleString()+' 張':'尚無資料'}</td><td>${n?Math.round(n.actual).toLocaleString()+' 元/月':'尚無資料'}</td><td>${n?money(n.cost):'尚無資料'}</td></tr>`}).join('')+
+   return `<tr><td onclick="showDetail('${e.code}')">${e.code} ${e.name}<br><span class="code">${e.div_freq||'尚無資料'}</span></td><td>${fmt(e.price)}</td><td>${e.div_annual>0?fmt(e.div_annual,3):'尚無資料'}</td><td class="payout">${n?perLotText(e,n.monthlyPerLot):'尚無資料'}</td><td>${fmt(e.yield)}</td><td>${n?n.lots.toLocaleString()+' 張':'尚無資料'}</td><td class="payout">${n?payoutText(e,n.actual):'尚無資料'}</td><td>${n?money(n.cost):'尚無資料'}</td></tr>`}).join('')+
   '</tbody></table></div>';
 }
 function maSeries(closes,n){const out=new Array(closes.length).fill(null);let s=0;
@@ -336,7 +355,7 @@ async function showDetail(code){
  <div class="row"><span>配息頻率 / 近一年總額 / 殖利率</span><b>${e.div_freq||'尚無資料'}・${fmt(e.div_annual,3)} 元・${fmt(e.yield)}%</b></div>
  <div class="row"><span>最近一次配息</span><b>${e.div_last==null?'尚無資料':fmt(e.div_last,3)+' 元（'+e.div_last_date+'）'}</b></div>
  <div class="row need"><span>月領試算（單檔）</span><b>${needText(e,target)}</b></div>
- <div class="row"><span>估算方式</span><b>近一年配息 ${e.div_annual>0?fmt(e.div_annual,3)+' 元':'尚無資料'} ÷12×1000＝每張月均 ${lots==null?'尚無資料':money(e.div_annual/12*1000)}；配息不保證</b></div>
+ <div class="row"><span>估算方式</span><b>近一年配息 ${e.div_annual>0?fmt(e.div_annual,3)+' 元':'尚無資料'} ÷12×1000＝每張月均換算 ${lots==null?'尚無資料':money(e.div_annual/12*1000)}，實際入帳：${lots==null?'尚無資料':perLotText(e,e.div_annual/12*1000)}；配息不保證</b></div>
  <div class="row"><span>成立 / 上市日期</span><b>${e.founded||'尚無資料'} / ${e.listed||'尚無資料'}${e.listed_approx?'（上市日為最早行情日）':''}</b></div>
  <div class="row"><span>發行人</span><b>${e.issuer||'尚無資料'}</b></div>
  <div class="row"><span>追蹤指數</span><b>${e.index||'尚無資料'}</b></div>
@@ -395,7 +414,7 @@ function renderMine(){
  const totalLots=rows.reduce((a,r)=>a+r.lots,0);
  box.innerHTML=rows.map(r=>`<div class="mine-row">
   <div class="grow"><b>${escHtml(r.e.code)} ${escHtml(r.e.name)}</b><div class="code">${escHtml(r.e.div_freq||'尚無資料')}・股價 ${fmt(r.e.price)}・近一年配息 ${r.e.div_annual>0?fmt(r.e.div_annual,3)+' 元/股':'尚無資料'}</div>
-  <div class="sub">成本 ${r.cost==null?'尚無資料':money(r.cost)}（占 ${totalCost>0&&r.cost!=null?(r.cost/totalCost*100).toFixed(1):'0.0'}%）・預估年配息 ${money(r.annual)}・月均約 ${money(r.annual/12)}</div></div>
+  <div class="sub">成本 ${r.cost==null?'尚無資料':money(r.cost)}（占 ${totalCost>0&&r.cost!=null?(r.cost/totalCost*100).toFixed(1):'0.0'}%）・預估年配息 ${money(r.annual)}・${payoutText(r.e,r.annual/12)}</div></div>
   <button class="stepbtn" onclick="stepMine('${r.e.code}',-1)" aria-label="減少一張">−</button>
   <input type="number" min="0" step="1" value="${r.lots}" onchange="setMine('${r.e.code}',this.value)" aria-label="${escHtml(r.e.code)} 持有張數">
   <span class="code">張</span>
@@ -410,11 +429,11 @@ function renderMine(){
   return `<tr><td>${f}（${g.length} 檔）</td><td>${money(gc)}</td><td>${money(ga)}</td><td><b>${div?money(ga/div):'0 元'}</b><br><span class="code">${label}</span></td></tr>`;
  }).join('');
  sum.innerHTML=`<div class="combo-sum"><div class="big">共 ${rows.length} 檔・${totalLots.toLocaleString()} 張・共花約 <span class="acc">${money(totalCost)}</span></div>
- <div class="sub">預估配息：每月平均約 ${money(totalAnnual/12)}、每季平均約 ${money(totalAnnual/4)}、每半年平均約 ${money(totalAnnual/2)}、每年約 ${money(totalAnnual)}。實際入帳依各檔頻率，見下方分組。</div></div>
+ <div class="sub">預估配息換算：月均約 ${money(totalAnnual/12)}、季均約 ${money(totalAnnual/4)}、半年均約 ${money(totalAnnual/2)}、年配息約 ${money(totalAnnual)}。這是平均換算，實際入帳依各檔頻率（季配每季一次領約 3 倍月均），見下方分組與每檔標示。</div></div>
  <div class="sumgrid">
- <div class="stat"><b>${money(totalAnnual/12)}</b><span>月均配息</span></div>
- <div class="stat"><b>${money(totalAnnual/4)}</b><span>季均配息</span></div>
- <div class="stat"><b>${money(totalAnnual/2)}</b><span>半年均配息</span></div>
+ <div class="stat"><b>${money(totalAnnual/12)}</b><span>月均換算</span></div>
+ <div class="stat"><b>${money(totalAnnual/4)}</b><span>季均換算</span></div>
+ <div class="stat"><b>${money(totalAnnual/2)}</b><span>半年均換算</span></div>
  <div class="stat"><b>${money(totalAnnual)}</b><span>年配息</span></div>
  </div>
  <h3 class="sec">依配息頻率分組</h3>
