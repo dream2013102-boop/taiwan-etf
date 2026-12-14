@@ -34,6 +34,20 @@ td:first-child,th:first-child{text-align:left;white-space:normal;min-width:150px
 .hold-wrap table{min-width:420px}.hold-wrap thead th{position:sticky;top:0;background:var(--card);z-index:1}
 .hold-wrap td:first-child{min-width:120px;white-space:normal;overflow-wrap:anywhere}
 .wbar{height:5px;background:#263242;border-radius:3px;margin-top:3px}.wbar i{display:block;height:5px;background:var(--acc);border-radius:3px}.all-wrap thead th{position:sticky;top:0;background:var(--card);z-index:1}
+.pie-wrap{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin:10px 0}
+.pie-svg{flex:0 0 210px;width:210px;height:210px;max-width:100%}
+.pie-svg path,.pie-svg circle{cursor:pointer;stroke:var(--card);stroke-width:1.5;transition:opacity .15s}
+.pie-wrap.has-on .pie-svg path,.pie-wrap.has-on .pie-svg circle{opacity:.3}
+.pie-wrap.has-on .pie-svg .on{opacity:1}
+.pie-legend{flex:1 1 220px;min-width:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:5px}
+.pie-legend button{display:flex;align-items:center;gap:7px;text-align:left;background:#141c26;color:var(--tx);border:1px solid var(--line);border-radius:9px;padding:7px 9px;font:inherit;font-size:13px;cursor:pointer;min-width:0}
+.pie-legend button:hover,.pie-legend button:focus-visible{border-color:var(--acc);outline:none}
+.pie-legend button.on{border-color:var(--acc);background:#2a2113}
+.pie-legend .dot{flex:0 0 11px;width:11px;height:11px;border-radius:3px}
+.pie-legend .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pie-legend .pc{font-weight:700;white-space:nowrap}
+.pie-info{min-height:22px;color:var(--acc);font-size:14px;font-weight:700;margin:4px 0}
+.hold-wrap tr.on td{background:#2a2113}
 .need{background:#2a2113;border:1px solid #57451d;border-radius:10px;padding:7px 9px;margin-top:8px}
 .payout{white-space:normal;min-width:210px;line-height:1.5}
 .need span{color:var(--acc)}.need b{color:var(--tx)}
@@ -46,6 +60,12 @@ dialog::backdrop{background:rgba(0,0,0,.65)}button.close{float:right;background:
 .panel{display:none}.panel.on{display:block}
 .big{font-size:20px;font-weight:800;line-height:1.5}.big .acc{color:var(--acc)}
 .combo-sum{background:#2a2113;border:1px solid #57451d;border-radius:12px;padding:12px;margin:10px 0}
+.combo-picker{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
+.combo-btn{border:1px solid var(--line);background:#141c26;color:var(--tx);border-radius:12px;padding:11px 10px;cursor:pointer;text-align:left;font:inherit;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.combo-btn b{display:block;font-size:15px;margin-bottom:3px}.combo-btn span{display:block;color:var(--mut);font-size:12px;line-height:1.5}
+.combo-btn:hover{border-color:var(--acc)}.combo-btn:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.combo-btn.on{background:#2a2113;border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+.combo-btn.on b{color:var(--acc)}
 .warn{color:var(--mut);font-size:12px;line-height:1.7;margin-top:18px}
 canvas{width:100%;height:200px;display:block}canvas.mini{height:90px}
 .suggest{display:flex;flex-direction:column;gap:6px;margin:8px 0}
@@ -79,6 +99,12 @@ canvas{width:100%;height:200px;display:block}canvas.mini{height:90px}
  .tab{font-size:14px;padding:11px 2px}
  .mine-row input{width:72px}
  .hold-wrap table{min-width:0}
+ .combo-picker{grid-template-columns:1fr}
+ .combo-btn{padding:10px 12px}
+ .pie-wrap{justify-content:center}
+ .pie-svg{flex-basis:200px;width:200px;height:200px}
+ .pie-legend{flex-basis:100%;grid-template-columns:1fr 1fr}
+ .pie-legend button{font-size:12px;padding:6px 7px}
 }
 </style></head><body>
 <header><h1>台灣ETF成效</h1><div class="sub" id="meta">載入中…</div></header>
@@ -94,8 +120,15 @@ canvas{width:100%;height:200px;display:block}canvas.mini{height:90px}
 <section><h2>想每個月領多少？</h2>
 <div class="controls"><label>每個月想領（元）<input id="target" type="number" value="30000" min="1000" step="1000" style="width:130px"></label>
 <div class="chips" id="targetChips"><button class="chip" data-t="10000">1 萬</button><button class="chip on" data-t="30000">3 萬</button><button class="chip" data-t="50000">5 萬</button><button class="chip" data-t="100000">10 萬</button></div></div>
-<p class="sub">下面用 0056＋00878＋00919 三檔平均分攤：<b>每一檔只負責目標的 1/3</b>，三檔加起來才是你要的月領，不是 3 倍。</p>
+<h3 class="sec">推薦組合（一鍵切換）</h3>
+<div class="combo-picker" id="comboPicker" role="group" aria-label="推薦組合">
+<button type="button" class="combo-btn on" data-combo="cashflow" aria-pressed="true"><b>1. 月月有錢領</b><span>00919＋00878＋0056<br>現金流優先</span></button>
+<button type="button" class="combo-btn" data-combo="steady" aria-pressed="false"><b>2. 穩一點</b><span>0050＋00878＋00679B<br>市值＋高股息＋美債</span></button>
+<button type="button" class="combo-btn" data-combo="growth" aria-pressed="false"><b>3. 成長＋配息</b><span>0050＋00919<br>長期成長＋現金流</span></button>
+</div>
+<p class="sub" id="comboIntro"></p>
 <div id="combo"></div>
+<p class="sub">以上為試算範例，非買賣建議；配息不保證，金額可能變動且可能包含本金。</p>
 <h3 class="sec">只買一檔的話，要買幾張？（每一檔都可查）</h3>
 <div class="controls">
 <input id="needQ" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="查代號或名稱，例如 0056、元大高股息">
@@ -263,20 +296,38 @@ function render(){
  <div class="sub">點卡片看圖表和詳細指標</div></article>`).join('')
  ||'<p class="sub">查無符合的 ETF</p>';
 }
+const COMBOS={
+ cashflow:{name:'月月有錢領',codes:['00919','00878','0056'],desc:'現金流優先：三檔高股息平均分攤，配息月份錯開，接近月月有錢領。'},
+ steady:{name:'穩一點',codes:['0050','00878','00679B'],desc:'波動較低：0050 市值型＋00878 高股息＋00679B 美國公債，分散股債與配息來源。'},
+ growth:{name:'成長＋配息',codes:['0050','00919'],desc:'簡單兩檔：0050 負責長期成長，00919 負責配息現金流，好管理。'}
+};
+let curCombo='cashflow';
 function combo(){
  const target=getTarget();
- const rows=['0056','00878','00919'].map(c=>DATA.find(e=>e.code===c)).filter(Boolean);
- const share=target/rows.length;
- let totalCost=0,totalLots=0,totalMonthly=0;
- const html=rows.map(e=>{
+ const def=COMBOS[curCombo]||COMBOS.cashflow;
+ const rows=def.codes.map(c=>DATA.find(e=>e.code===c)).filter(Boolean);
+ const count=def.codes.length;
+ const share=target/count;
+ let totalCost=0,totalLots=0,totalMonthly=0,missing=0;
+ const html=def.codes.map(code=>{
+   const e=rows.find(x=>x.code===code);
+   if(!e){missing++;return `<tr><td>${code}<br><span class="code">尚無資料</span></td><td class="payout">尚無資料</td><td>尚無資料</td><td>尚無資料</td></tr>`}
    const n=monthlyNeed(e,share);
-   const lots=n?n.lots:0, cost=n?n.cost:0, monthly=n?lots*n.monthlyPerLot:0;
+   if(!n){missing++;return `<tr><td>${e.code} ${e.name}<br><span class="code">${e.div_freq||'尚無資料'}</span></td><td class="payout">尚無資料（近一年無配息或股價缺資料）</td><td>尚無資料</td><td>尚無資料</td></tr>`}
+   const lots=n.lots, cost=n.cost, monthly=n.actual;
    totalCost+=cost; totalLots+=lots; totalMonthly+=monthly;
-   return `<tr><td>${e.code} ${e.name}<br><span class="code">${e.div_freq||'尚無資料'}</span></td><td class="payout">${payoutText(e,monthly)}<br><span class="code">${lots} 張 × ${n?perLotText(e,n.monthlyPerLot):'尚無資料'}</span></td><td>${lots} 張</td><td>${money(cost)}</td></tr>`}).join('');
- $('combo').innerHTML=`<div class="combo-sum"><div class="big">三檔合計：月均換算約領 <span class="acc">${Math.round(totalMonthly).toLocaleString()} 元</span></div>
- <div class="sub">目標 ${target.toLocaleString()} 元 ÷ 3 檔，每檔負責約 ${Math.round(share).toLocaleString()} 元；共買 ${totalLots} 張，約需 ${money(totalCost)}。因張數要買整張，月均換算會略高於目標。注意：季配不是每月入帳，而是每季一次領約 3 倍月均，實際每次金額看下表。</div></div>
+   return `<tr><td>${e.code} ${e.name}<br><span class="code">${e.div_freq||'尚無資料'}</span></td><td class="payout">${payoutText(e,monthly)}<br><span class="code">${lots} 張 × ${perLotText(e,n.monthlyPerLot)}</span></td><td>${lots} 張</td><td>${money(cost)}</td></tr>`}).join('');
+ const intro=$('comboIntro');
+ if(intro)intro.innerHTML=`<b>${def.name}：${def.codes.join('＋')}</b>。${def.desc}下面 ${count} 檔平均分攤：<b>每一檔只負責目標的 1/${count}</b>，加起來才是你要的月領，不是 ${count} 倍。`;
+ document.querySelectorAll('#comboPicker .combo-btn').forEach(btn=>{
+  const on=btn.dataset.combo===curCombo;
+  btn.classList.toggle('on',on);
+  btn.setAttribute('aria-pressed',on?'true':'false');
+ });
+ $('combo').innerHTML=`<div class="combo-sum"><div class="big">${count} 檔合計：月均換算約領 <span class="acc">${Math.round(totalMonthly).toLocaleString()} 元</span></div>
+ <div class="sub">目標 ${target.toLocaleString()} 元 ÷ ${count} 檔，每檔負責約 ${Math.round(share).toLocaleString()} 元；共買 ${totalLots} 張，約需 ${money(totalCost)}。因張數要買整張，月均換算會略高於目標。實際入帳依各檔頻率：月配每月、季配每季一次領約 3 倍月均、半年配每半年約 6 倍、年配每年約 12 倍，實際每次金額看下表。${missing?'其中 '+missing+' 檔尚無資料，合計未包含該檔。':''}</div></div>
  <div class="table-wrap"><table><tr><th>買哪一檔</th><th>這檔每次約領（依配息頻率）</th><th>買幾張</th><th>約需金額</th></tr>${html}
- <tr><td><b>三檔合計</b></td><td><b>月均換算約 ${Math.round(totalMonthly).toLocaleString()} 元</b></td><td><b>${totalLots} 張</b></td><td><b>${money(totalCost)}</b></td></tr></table></div>`;
+ <tr><td><b>${count} 檔合計</b></td><td><b>月均換算約 ${Math.round(totalMonthly).toLocaleString()} 元</b></td><td><b>${totalLots} 張</b></td><td><b>${money(totalCost)}</b></td></tr></table></div>`;
  renderNeedTable(target);
 }
 function renderNeedTable(target){
@@ -331,6 +382,66 @@ function drawDetailCharts(){
  drawLines($('rsiChart'),[{data:(s.rsi||[]).slice(-cut),color:'#c792ea'}]);
  drawLines($('macdChart'),[{data:(s.macd||[]).slice(-cut),color:'#2ecc71'}]);
 }
+const PIE_COLORS=['#ffb020','#4da3ff','#ff5a5a','#2ecc71','#c792ea','#ff8a5c','#4dd0e1','#f06292','#aed581','#7986cb','#8d9eab'];
+function pieSlices(items){
+ let pos=items.map((x,i)=>({code:x[0]||'',name:x[1]||'未命名成分',w:x[2]||0,idx:i})).filter(x=>x.w>0);
+ const negOnly=!pos.length;
+ if(negOnly)pos=items.map((x,i)=>({code:x[0]||'',name:(x[1]||'未命名成分')+'（空單）',w:Math.abs(x[2]||0),idx:i})).filter(x=>x.w>0);
+ const top=pos.slice(0,10),rest=pos.slice(10);
+ const slices=top.map((x,i)=>({...x,color:PIE_COLORS[i]}));
+ const otherW=rest.reduce((a,x)=>a+x.w,0);
+ if(rest.length&&otherW>0)slices.push({code:'',name:'其他（'+rest.length+' 檔）',w:otherW,idx:-1,color:PIE_COLORS[10]});
+ return {slices,totalPos:pos.reduce((a,x)=>a+x.w,0),topSum:top.reduce((a,x)=>a+x.w,0),negOnly,
+  negCount:negOnly?0:items.filter(x=>(x[2]||0)<0).length};
+}
+function holdingsPieHtml(h,esc){
+ const {slices,totalPos,topSum,negCount,negOnly}=pieSlices(h.items);
+ if(!slices.length||!(totalPos>0))return '';
+ const cx=100,cy=100,r=96;
+ let ang=-Math.PI/2;
+ const shapes=slices.map((s,i)=>{
+  const f=s.w/totalPos;
+  if(f>=0.9999)return `<circle data-pie="${i}" cx="${cx}" cy="${cy}" r="${r}" fill="${s.color}"><title>${esc(s.name)} ${fmt(s.w)}%</title></circle>`;
+  const a0=ang,a1=ang+f*Math.PI*2;ang=a1;
+  const x0=(cx+r*Math.cos(a0)).toFixed(2),y0=(cy+r*Math.sin(a0)).toFixed(2);
+  const x1=(cx+r*Math.cos(a1)).toFixed(2),y1=(cy+r*Math.sin(a1)).toFixed(2);
+  return `<path data-pie="${i}" d="M${cx},${cy} L${x0},${y0} A${r},${r} 0 ${f>0.5?1:0} 1 ${x1},${y1} Z" fill="${s.color}"><title>${esc(s.name)} ${fmt(s.w)}%</title></path>`;
+ }).join('');
+ const legend=slices.map((s,i)=>`<button type="button" data-pie="${i}" title="${esc(s.name)} ${fmt(s.w)}%"><span class="dot" style="background:${s.color}"></span><span class="nm">${esc(s.name)}</span><span class="pc">${fmt(s.w)}%</span></button>`).join('');
+ const note=(negOnly?'此檔為反向型，成分為期貨空單（負權重），圓餅以權重絕對值繪製，圖例占比為絕對值。':'')
+  +(Math.abs(totalPos-100)>2?`成分權重合計約 ${totalPos.toFixed(2)}%（槓桿/反向型含期貨或現金部位），圓餅依各成分權重比例繪製。`:'')
+  +(negCount?`另有 ${negCount} 檔負權重成分未納入圓餅，請看下方表格。`:'');
+ return `<div class="pie-wrap" id="pieWrap">
+  <svg class="pie-svg" viewBox="0 0 200 200" role="img" aria-label="成分股圓餅圖，前十大合計 ${topSum.toFixed(2)}%">${shapes}</svg>
+  <div class="pie-legend">${legend}</div>
+ </div>
+ <div class="pie-info" id="pieInfo">前十大合計約 ${topSum.toFixed(2)}%・點圓餅或圖例看單一成分</div>
+ ${note?`<p class="sub">${note}</p>`:''}`;
+}
+function bindHoldingsPie(h){
+ const wrap=$('pieWrap');if(!wrap)return;
+ const {slices}=pieSlices(h.items);
+ const info=$('pieInfo');
+ const def=info?info.textContent:'';
+ let active=null;
+ function setActive(i){
+  active=i;
+  wrap.classList.toggle('has-on',i!=null);
+  wrap.querySelectorAll('[data-pie]').forEach(el=>el.classList.toggle('on',+el.dataset.pie===i));
+  document.querySelectorAll('#holdings [data-hold-row]').forEach(tr=>{
+   const ri=+tr.dataset.holdRow;
+   tr.classList.toggle('on',i!=null&&(slices[i].idx>=0?ri===slices[i].idx:ri>=10));
+  });
+  if(info)info.textContent=i==null?def:`${slices[i].name}${slices[i].code?'（'+slices[i].code+'）':''}：占 ${fmt(slices[i].w)}%`;
+ }
+ wrap.querySelectorAll('[data-pie]').forEach(el=>{
+  const i=+el.dataset.pie;
+  el.addEventListener('click',()=>setActive(active===i?null:i));
+  el.addEventListener('mouseenter',()=>setActive(i));
+  el.addEventListener('focus',()=>setActive(i));
+ });
+ wrap.addEventListener('mouseleave',()=>setActive(null));
+}
 async function showDetail(code){
  const e=DATA.find(x=>x.code===code);if(!e)return;curCode=code;rangeDays=250;
  const target=getTarget();
@@ -383,10 +494,12 @@ async function showDetail(code){
    const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
    const sum=h.items.reduce((a,x)=>a+(x[2]||0),0);
    const mx=Math.max(...h.items.map(x=>Math.abs(x[2]||0)),0.01);
-   hd.innerHTML=`<p class="sub">資料日期 ${esc(h.date||'尚無資料')}・來源 ${esc(h.source||'MoneyDJ 持股明細')}・共 ${h.items.length} 檔，權重合計約 ${sum.toFixed(2)}%（槓桿/反向型含期貨，合計可能超過或低於 100%）</p>
-   <div class="hold-wrap"><table><thead><tr><th>成分股</th><th>代號</th><th>權重</th><th>持有股數</th></tr></thead><tbody>`+
-   h.items.map(x=>`<tr><td>${esc(x[1])}<div class="wbar"><i style="width:${Math.min(100,Math.abs(x[2]||0)/mx*100).toFixed(1)}%"></i></div></td><td>${esc(x[0]||'—')}</td><td><b>${fmt(x[2])}%</b></td><td>${x[3]==null?'尚無資料':Math.round(x[3]).toLocaleString()}</td></tr>`).join('')+
+   hd.innerHTML=`<p class="sub">資料日期 ${esc(h.date||'尚無資料')}・來源 ${esc(h.source||'MoneyDJ 持股明細')}・共 ${h.items.length} 檔，權重合計約 ${sum.toFixed(2)}%（槓桿/反向型含期貨，合計可能超過或低於 100%）</p>`
+   +holdingsPieHtml(h,esc)+
+   `<div class="hold-wrap"><table><thead><tr><th>成分股</th><th>代號</th><th>權重</th><th>持有股數</th></tr></thead><tbody>`+
+   h.items.map((x,i)=>`<tr data-hold-row="${i}"><td>${esc(x[1])}<div class="wbar"><i style="width:${Math.min(100,Math.abs(x[2]||0)/mx*100).toFixed(1)}%"></i></div></td><td>${esc(x[0]||'—')}</td><td><b>${fmt(x[2])}%</b></td><td>${x[3]==null?'尚無資料':Math.round(x[3]).toLocaleString()}</td></tr>`).join('')+
    '</tbody></table></div><p class="sub">權重為占基金淨資產比例，每日隨價格與申贖變動，以發行投信公告為準。</p>';
+   bindHoldingsPie(h);
   }else hd.innerHTML='<p class="sub">成分股：尚無資料（來源未揭露此檔持股明細，請至發行投信官網查）</p>'}
  drawDetailCharts();
 }
@@ -488,6 +601,9 @@ $('target').addEventListener('input',()=>{combo();render()});
 $('target').addEventListener('change',()=>{$('target').value=getTarget();combo();render()});
 ['needQ','needSort'].forEach(id=>$(id).addEventListener('input',()=>renderNeedTable()));
 $('mineQ').addEventListener('input',renderMineSuggest);
+$('comboPicker').addEventListener('click',ev=>{
+ const btn=ev.target.closest('[data-combo]');if(!btn||!COMBOS[btn.dataset.combo])return;
+ curCombo=btn.dataset.combo;combo()});
 $('targetChips').addEventListener('click',ev=>{if(!ev.target.dataset.t)return;
  $('target').value=ev.target.dataset.t;
  document.querySelectorAll('#targetChips .chip').forEach(c=>c.classList.toggle('on',c===ev.target));
