@@ -8,7 +8,7 @@ body{margin:0;font-family:-apple-system,"PingFang TC","Microsoft JhengHei",sans-
 header{padding:18px 16px 8px;max-width:1100px;margin:auto}h1{margin:0;font-size:26px}.sub{color:var(--mut);font-size:13px;margin-top:6px;line-height:1.6}
 main{max-width:1100px;margin:auto;padding:8px 16px 40px}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:12px 0}
-.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}.stat b{font-size:22px;display:block}.stat span{color:var(--mut);font-size:12px}
+.stat{width:100%;min-height:68px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;color:var(--tx);font:inherit;text-align:left;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:border-color .15s,background .15s,box-shadow .15s}.stat b{font-size:22px;display:block}.stat span{color:var(--mut);font-size:12px}.stat:hover{border-color:var(--acc)}.stat:focus-visible{outline:2px solid var(--acc);outline-offset:2px}.stat:active{transform:scale(.98)}.stat.on{background:#2a2113;border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}.stat.on b,.stat.on span{color:var(--acc)}.stat.on span{font-weight:700}#allEtf{scroll-margin-top:12px}
 .controls{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
 input,select{background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:15px;max-width:100%}
 input[type=search]{flex:1;min-width:180px}
@@ -90,7 +90,7 @@ canvas{width:100%;height:200px;display:block}canvas.mini{height:90px}
 <div id="group"></div>
 </section>
 
-<section><h2>全部 ETF</h2>
+<section id="allEtf"><h2>全部 ETF</h2>
 <div class="controls">
 <input id="q" type="search" placeholder="搜尋代號或名稱，例如 0050、元大">
 <select id="freq"><option value="">全部配息頻率</option><option>月配</option><option>季配</option><option>半年配</option><option>年配</option><option>近一年無配息</option></select>
@@ -164,6 +164,13 @@ function renderGroup(){
  if(grpTab==='bondm')list=DATA.filter(e=>e.div_freq==='月配'&&(e.category==='債券'||e.category==='主動債券')).sort((a,b)=>b.yield-a.yield).slice(0,8);
  $('group').innerHTML=rankTable(list,[['股價','price'],['近月','ret20',1],['近1年','ret250',1],['殖利率%','yield'],['配息頻率','div_freq',0,0]]);
 }
+function syncStats(fr){
+ document.querySelectorAll('#stats .stat').forEach(card=>{
+  const on=card.dataset.freq===fr;
+  card.classList.toggle('on',on);
+  card.setAttribute('aria-pressed',on?'true':'false');
+ });
+}
 function render(){
  const q=$('q').value.trim(),fr=$('freq').value,cat=$('cat').value,so=$('sort').value,target=+$('target').value||30000;
  let list=DATA.filter(e=>(!q||e.code.includes(q)||e.name.includes(q))&&(!fr||e.div_freq===fr)&&(!cat||e.category===cat));
@@ -177,6 +184,7 @@ function render(){
  else if(so==='cost')list.sort((a,b)=>(costFor(a,target)??1e18)-(costFor(b,target)??1e18));
  else if(so==='rsi'||so==='k')list.sort((a,b)=>(a[so]??999)-(b[so]??999));
  else list.sort((a,b)=>(b[so]??-999)-(a[so]??-999));
+ syncStats(fr);
  $('count').textContent=`共 ${list.length} 檔（點卡片看詳情）`;
  $('grid').innerHTML=list.slice(0,1000).map(e=>`<article class="card" onclick="showDetail('${e.code}')">
  <h3>${e.name}</h3><div class="code">${e.code}・${e.market}・${e.category||''}・${e.div_freq||'尚無資料'}</div>
@@ -304,11 +312,19 @@ fetch('data.json?v='+Date.now()).then(r=>r.json()).then(d=>{
  DATA=d.etfs;META=d;
  $('meta').textContent=`共 ${d.count} 檔上市櫃 ETF・資料更新 ${d.generated_at.replace('T',' ').slice(0,16)}・${d.source}`;
  const c=f=>DATA.filter(e=>e.div_freq===f).length;
- $('stats').innerHTML=[['全部 ETF',d.count],['月配',c('月配')],['季配',c('季配')],['半年配',c('半年配')],['年配',c('年配')],['近一年無配息',c('近一年無配息')]]
-  .map(x=>`<div class="stat"><b>${x[1]}</b><span>${x[0]}</span></div>`).join('');
+ $('stats').innerHTML=[['全部 ETF',d.count,''],['月配',c('月配'),'月配'],['季配',c('季配'),'季配'],['半年配',c('半年配'),'半年配'],['年配',c('年配'),'年配'],['近一年無配息',c('近一年無配息'),'近一年無配息']]
+  .map(x=>`<button type="button" class="stat${x[2]===$('freq').value?' on':''}" data-freq="${x[2]}" aria-pressed="${x[2]===$('freq').value}" title="點選篩選：${x[0]}"><b>${x[1]}</b><span>${x[0]}</span></button>`).join('');
  render();combo();renderOverview();renderGroup();
 }).catch(err=>{$('meta').textContent='資料載入失敗，請稍後重新整理。'});
 ['q','freq','cat','sort'].forEach(id=>$(id).addEventListener('input',render));
+$('stats').addEventListener('click',ev=>{
+ const card=ev.target.closest('[data-freq]');if(!card)return;
+ $('freq').value=card.dataset.freq;
+ $('q').value='';$('cat').value='';signal='';
+ document.querySelectorAll('#signals .chip').forEach(ch=>ch.classList.toggle('on',ch.dataset.s===''));
+ render();
+ $('allEtf').scrollIntoView({behavior:'smooth',block:'start'});
+});
 $('target').addEventListener('input',()=>{combo();render()});
 ['needQ','needSort'].forEach(id=>$(id).addEventListener('input',()=>renderNeedTable()));
 $('signals').addEventListener('click',ev=>{if(ev.target.dataset.s===undefined)return;
