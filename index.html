@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>台灣ETF成效</title>
+<style>
+:root{--bg:#0f141b;--card:#1a222d;--line:#2b3644;--tx:#eef3f8;--mut:#93a4b5;--red:#ff5a5a;--grn:#2ecc71;--acc:#ffb020;--blue:#4da3ff}
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;background:var(--bg);color:var(--tx)}
+header{padding:18px 16px 8px;max-width:1100px;margin:auto}h1{margin:0;font-size:26px}.sub{color:var(--mut);font-size:13px;margin-top:6px;line-height:1.6}
+main{max-width:1100px;margin:auto;padding:8px 16px 40px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:12px 0}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}.stat b{font-size:22px;display:block}.stat span{color:var(--mut);font-size:12px}
+.controls{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+input,select{background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:15px}
+input[type=search]{flex:1;min-width:180px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}.chip{border:1px solid var(--line);background:transparent;color:var(--mut);border-radius:999px;padding:7px 12px;cursor:pointer;font-size:13px}.chip.on{background:var(--acc);color:#111;border-color:var(--acc);font-weight:700}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;cursor:pointer}
+.card h3{margin:0 0 2px;font-size:17px}.code{color:var(--mut);font-size:13px}
+.price{font-size:24px;font-weight:800;margin:8px 0 2px}.up{color:var(--red)}.dn{color:var(--grn)}
+.row{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--mut);padding:3px 0}.row b{color:var(--tx);font-weight:600}
+.tag{display:inline-block;font-size:11px;border-radius:6px;padding:2px 7px;margin:2px 3px 0 0;background:#263242;color:#bcd}
+.tag.hot{background:#5a1f1f;color:#ffb3b3}.tag.cool{background:#173a5e;color:#a9d3ff}
+section{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:16px 0}
+h2{margin:0 0 10px;font-size:19px}table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right}td:first-child,th:first-child{text-align:left}
+dialog{background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:18px;max-width:640px;width:calc(100% - 24px);padding:20px}
+dialog::backdrop{background:rgba(0,0,0,.65)}button.close{float:right;background:none;border:none;color:var(--mut);font-size:22px;cursor:pointer}
+.warn{color:var(--mut);font-size:12px;line-height:1.7;margin-top:18px}
+canvas{width:100%;height:180px}
+</style></head><body>
+<header><h1>台灣ETF成效</h1><div class="sub" id="meta">載入中…</div></header>
+<main>
+<div class="stats" id="stats"></div>
+<section><h2>月領試算</h2>
+<div class="controls"><label>目標月領（元）<input id="target" type="number" value="30000" min="1000" step="1000" style="width:130px"></label></div>
+<div id="combo"></div>
+<p class="sub">以近一年實際配息總額估算月均配息，配息金額會變動、不保證，試算僅供參考。</p></section>
+<div class="controls">
+<input id="q" type="search" placeholder="搜尋代號或名稱，例如 0050、元大">
+<select id="freq"><option value="">全部配息頻率</option><option>月配</option><option>季配</option><option>半年配</option><option>年配</option><option>近一年無配息</option></select>
+<select id="sort"><option value="code">依代號</option><option value="yield">殖利率高→低</option><option value="change_pct">今日漲幅</option><option value="ret20">近月漲幅</option><option value="ret60">近季漲幅</option><option value="rsi">RSI 低→高</option><option value="k">KD K值低→高</option><option value="ma20_dev">月線乖離</option></select>
+</div>
+<div class="chips" id="signals">
+<button class="chip on" data-s="">全部</button><button class="chip" data-s="kd_cross">KD金叉</button>
+<button class="chip" data-s="kdlow">KD低檔 K&lt;20</button><button class="chip" data-s="rsi_low">RSI超賣 &lt;30</button>
+<button class="chip" data-s="macd_flip">MACD翻紅/收斂</button><button class="chip" data-s="above_ma">站上月線+季線+年線</button>
+</div>
+<p class="sub" id="count"></p>
+<div class="grid" id="grid"></div>
+<p class="warn">警語：配息不保證，金額可能變動且可能包含本金；漲幅為價格漲幅、不含配息。指標以未還原收盤價計算，除息跳空會影響。資料來源：證交所、櫃買中心公開資料，歷史K線與配息事件為 Yahoo Finance 延遲資料；每個交易日收盤後自動更新。本站僅供參考，投資請自行評估風險。</p>
+</main>
+<dialog id="detail"></dialog>
+<script>
+let DATA=[],META={},signal='';
+const $=id=>document.getElementById(id);
+const fmt=(v,d=2)=>v==null||isNaN(v)?'尚無資料':Number(v).toFixed(d);
+const pct=v=>v==null||isNaN(v)?'尚無資料':(v>0?'+':'')+Number(v).toFixed(2)+'%';
+const cls=v=>v>0?'up':v<0?'dn':'';
+function tags(e){let t=[];
+ if(e.kd_cross)t.push('<span class="tag hot">KD金叉</span>');
+ if(e.k!=null&&e.k<20)t.push('<span class="tag cool">KD低檔</span>');
+ if(e.rsi!=null&&e.rsi<30)t.push('<span class="tag cool">RSI超賣</span>');
+ if(e.rsi!=null&&e.rsi>70)t.push('<span class="tag hot">RSI超買</span>');
+ if(e.macd_flip)t.push('<span class="tag hot">MACD翻紅/收斂</span>');
+ if(e.ma20_dev>0&&e.ma60_dev>0&&e.ma240_dev>0)t.push('<span class="tag hot">均線多頭</span>');
+ return t.join('')}
+function maLine(e){const m=(n,v)=>v==null?`${n} 尚無資料`:`${v>=0?'站上':'跌破'}${n} ${pct(v)}`;
+ return m('月線',e.ma20_dev)+'｜'+m('季線',e.ma60_dev)+'｜'+m('年線',e.ma240_dev)}
+function render(){
+ const q=$('q').value.trim(),fr=$('freq').value,so=$('sort').value;
+ let list=DATA.filter(e=>(!q||e.code.includes(q)||e.name.includes(q))&&(!fr||e.div_freq===fr));
+ if(signal==='kd_cross')list=list.filter(e=>e.kd_cross);
+ if(signal==='kdlow')list=list.filter(e=>e.k!=null&&e.k<20);
+ if(signal==='rsi_low')list=list.filter(e=>e.rsi!=null&&e.rsi<30);
+ if(signal==='macd_flip')list=list.filter(e=>e.macd_flip);
+ if(signal==='above_ma')list=list.filter(e=>e.ma20_dev>0&&e.ma60_dev>0&&e.ma240_dev>0);
+ list.sort((a,b)=>so==='code'?a.code.localeCompare(b.code):so==='rsi'||so==='k'?((a[so]??999)-(b[so]??999)):((b[so]??-999)-(a[so]??-999)));
+ $('count').textContent=`共 ${list.length} 檔（點卡片看詳情）`;
+ $('grid').innerHTML=list.slice(0,300).map(e=>`<article class="card" onclick="showDetail('${e.code}')">
+ <h3>${e.name}</h3><div class="code">${e.code}・${e.market}・${e.div_freq||'尚無資料'}</div>
+ <div class="price">${fmt(e.price)} <span class="${cls(e.change_pct)}" style="font-size:15px">${pct(e.change_pct)}</span></div>
+ <div>${tags(e)}</div>
+ <div class="row"><span>近月 / 近季</span><b class="${cls(e.ret20)}">${pct(e.ret20)}</b><b class="${cls(e.ret60)}">${pct(e.ret60)}</b></div>
+ <div class="row"><span>KD / RSI / MACD柱</span><b>${fmt(e.k,1)}/${fmt(e.d,1)}・${fmt(e.rsi,1)}・${fmt(e.macd_hist,3)}</b></div>
+ <div class="row"><span>近一年配息 / 殖利率</span><b>${fmt(e.div_annual,3)} 元・${fmt(e.yield)}%</b></div>
+ <div class="row"><span>均線位置</span><b style="font-size:12px">${maLine(e)}</b></div></article>`).join('')
+ ||'<p class="sub">查無符合的 ETF</p>';
+}
+function combo(){
+ const target=+$('target').value||30000;
+ const codes=['0056','00878','00919'];
+ const rows=codes.map(c=>DATA.find(e=>e.code===c)).filter(Boolean);
+ let total=0;
+ const html=rows.map(e=>{
+   const monthlyPerLot=(e.div_annual||0)/12*1000;
+   const lots=monthlyPerLot?Math.ceil((target/rows.length)/monthlyPerLot):0;
+   const cost=lots*1000*(e.price||0); total+=cost;
+   return `<tr><td>${e.code} ${e.name}</td><td>${fmt(e.price)}</td><td>${fmt(e.div_annual,3)}</td><td>${lots} 張</td><td>${Math.round(cost).toLocaleString()} 元</td></tr>`}).join('');
+ $('combo').innerHTML=`<table><tr><th>組合（0056+00878+00919 平均分攤）</th><th>股價</th><th>近一年配息/股</th><th>約需張數</th><th>約需金額</th></tr>${html}
+ <tr><td><b>合計</b></td><td></td><td></td><td></td><td><b>${Math.round(total).toLocaleString()} 元</b></td></tr></table>`;
+}
+function showDetail(code){
+ const e=DATA.find(x=>x.code===code); if(!e)return;
+ const target=+$('target').value||30000;
+ const lots=e.div_annual?Math.ceil(target/((e.div_annual/12)*1000)):null;
+ $('detail').innerHTML=`<button class="close" onclick="document.getElementById('detail').close()">×</button>
+ <h2>${e.name} <span class="code">${e.code}・${e.market}</span></h2>
+ <div class="price">${fmt(e.price)} <span class="${cls(e.change_pct)}" style="font-size:15px">${pct(e.change_pct)}</span></div>
+ <div>${tags(e)}</div>
+ <canvas id="chart" width="600" height="180"></canvas>
+ <div class="row"><span>近120日走勢</span><b>${e.spark_dates?e.spark_dates[0]+' ~ '+e.spark_dates[e.spark_dates.length-1]:'尚無資料'}</b></div>
+ <div class="row"><span>漲幅 日/月/季/1年/3年/5年</span><b>${[e.ret1,e.ret20,e.ret60,e.ret250,e.ret750,e.ret1250].map(pct).join(' / ')}</b></div>
+ <div class="row"><span>KD(K/D) / RSI / MACD柱</span><b>${fmt(e.k,1)}/${fmt(e.d,1)}・${fmt(e.rsi,1)}・${fmt(e.macd_hist,3)}</b></div>
+ <div class="row"><span>均線 5/10/20/60/120/240</span><b>${[5,10,20,60,120,240].map(n=>fmt(e['ma'+n])).join(' / ')}</b></div>
+ <div class="row"><span>均線位置</span><b>${maLine(e)}</b></div>
+ <div class="row"><span>配息頻率 / 近一年總額 / 殖利率</span><b>${e.div_freq||'尚無資料'}・${fmt(e.div_annual,3)} 元・${fmt(e.yield)}%</b></div>
+ <div class="row"><span>最近一次配息</span><b>${e.div_last==null?'尚無資料':fmt(e.div_last,3)+' 元（'+e.div_last_date+'）'}</b></div>
+ <div class="row"><span>月領 ${target.toLocaleString()} 元約需</span><b>${lots==null?'近一年無配息，無法估算':lots+' 張，約 '+Math.round(lots*1000*e.price).toLocaleString()+' 元'}</b></div>
+ <div class="row"><span>成分股</span><b>尚無資料（公開版未提供）</b></div>
+ <p class="sub">價格漲幅不含配息；配息不保證。</p>`;
+ $('detail').showModal();
+ const cv=$('chart'); if(cv&&e.spark&&e.spark.length>1){const ctx=cv.getContext('2d'),v=e.spark,mn=Math.min(...v),mx=Math.max(...v);
+  ctx.strokeStyle='#ffb020';ctx.lineWidth=2;ctx.beginPath();
+  v.forEach((x,i)=>{const px=i/(v.length-1)*cv.width,py=cv.height-8-(x-mn)/((mx-mn)||1)*(cv.height-16);i?ctx.lineTo(px,py):ctx.moveTo(px,py)});ctx.stroke();}
+}
+fetch('data.json?v='+Date.now()).then(r=>r.json()).then(d=>{
+ DATA=d.etfs;META=d;
+ $('meta').textContent=`共 ${d.count} 檔上市櫃 ETF・資料更新 ${d.generated_at.replace('T',' ').slice(0,16)}・${d.source}`;
+ const c=f=>DATA.filter(e=>e.div_freq===f).length;
+ $('stats').innerHTML=[['全部 ETF',d.count],['月配',c('月配')],['季配',c('季配')],['半年配',c('半年配')],['年配',c('年配')],['近一年無配息',c('近一年無配息')]]
+  .map(x=>`<div class="stat"><b>${x[1]}</b><span>${x[0]}</span></div>`).join('');
+ render();combo();
+}).catch(err=>{$('meta').textContent='資料載入失敗，請稍後重新整理。'});
+['q','freq','sort'].forEach(id=>$(id).addEventListener('input',render));
+$('target').addEventListener('input',combo);
+$('signals').addEventListener('click',ev=>{if(!ev.target.dataset.s&&ev.target.dataset.s!=='')return;
+ signal=ev.target.dataset.s;document.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',c===ev.target));render()});
+</script></body></html>
