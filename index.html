@@ -28,6 +28,10 @@ h2{margin:0 0 10px;font-size:19px}h3.sec{margin:14px 0 6px;font-size:15px;color:
 table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
 td:first-child,th:first-child{text-align:left;white-space:normal;min-width:150px}
 .table-wrap{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}.table-wrap table{min-width:560px}
+.all-wrap{max-height:540px;overflow:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:12px}
+.all-wrap table{min-width:680px}.all-wrap thead th{position:sticky;top:0;background:var(--card);z-index:1}
+.need{background:#2a2113;border:1px solid #57451d;border-radius:10px;padding:7px 9px;margin-top:8px}
+.need span{color:var(--acc)}.need b{color:var(--tx)}
 .rank td:first-child{min-width:170px;cursor:pointer}
 dialog{background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:18px;max-width:680px;width:calc(100% - 24px);padding:20px;max-height:92vh;overflow-y:auto}
 dialog::backdrop{background:rgba(0,0,0,.65)}button.close{float:right;background:none;border:none;color:var(--mut);font-size:22px;cursor:pointer}
@@ -59,9 +63,14 @@ canvas{width:100%;height:200px;display:block}canvas.mini{height:90px}
 <section><h2>月領試算</h2>
 <div class="controls"><label>目標月領（元）<input id="target" type="number" value="30000" min="1000" step="1000" style="width:130px"></label></div>
 <div id="combo"></div>
-<h3 class="sec">單檔達標成本最低（依近一年配息估算）</h3>
+<h3 class="sec">每一檔 ETF：月領達標需買幾張</h3>
+<div class="controls">
+<input id="needQ" type="search" placeholder="查代號或名稱，例如 0056、元大高股息">
+<select id="needSort"><option value="cost">依達標成本低→高</option><option value="lots">依需買張數少→多</option><option value="yield">依殖利率高→低</option><option value="code">依代號</option></select>
+</div>
+<p class="sub" id="needCount"></p>
 <div id="cheapest"></div>
-<p class="sub">以近一年實際配息總額估算月均配息，配息金額會變動、不保證且可能包含本金，試算僅供參考。</p></section>
+<p class="sub">公式：月均配息／股＝近一年配息總額÷12；需買張數＝目標月領÷（月均配息×1000），無條件進位到整張；約需金額＝張數×1000×股價。以近一年實際配息估算，配息金額會變動、不保證且可能包含本金，試算僅供參考。近一年無配息或股價缺資料者標示尚無資料。</p></section>
 
 <section><h2>總覽</h2>
 <div class="chips" id="ovTabs">
@@ -112,8 +121,18 @@ const fmt=(v,d=2)=>v==null||isNaN(v)?'尚無資料':Number(v).toFixed(d);
 const pct=v=>v==null||isNaN(v)?'尚無資料':(v>0?'+':'')+Number(v).toFixed(2)+'%';
 const cls=v=>v>0?'up':v<0?'dn':'';
 const money=v=>Math.round(v).toLocaleString()+' 元';
-function lotsFor(e,target){return e.div_annual?Math.ceil(target/((e.div_annual/12)*1000)):null}
-function costFor(e,target){const l=lotsFor(e,target);return l==null?null:l*1000*(e.price||0)}
+function monthlyNeed(e,target){
+ if(!(target>0)||!(e.div_annual>0)||!(e.price>0))return null;
+ const monthlyPerLot=e.div_annual/12*1000;
+ const lots=Math.ceil(target/monthlyPerLot);
+ return {lots,cost:lots*1000*e.price,monthlyPerLot};
+}
+function lotsFor(e,target){const n=monthlyNeed(e,target);return n?n.lots:null}
+function costFor(e,target){const n=monthlyNeed(e,target);return n?n.cost:null}
+function needText(e,target){
+ const n=monthlyNeed(e,target);
+ return n?`月領 ${target.toLocaleString()} 元需約 ${n.lots.toLocaleString()} 張（約 ${money(n.cost)}）`:'月領達標張數：尚無資料（近一年無配息或股價缺資料）';
+}
 function tags(e){let t=[];
  if(e.kd_cross)t.push('<span class="tag hot">KD金叉</span>');
  if(e.k!=null&&e.k<20)t.push('<span class="tag cool">KD低檔</span>');
@@ -166,7 +185,8 @@ function render(){
  <div class="row"><span>近月 / 近季 / 近1年</span><b><span class="${cls(e.ret20)}">${pct(e.ret20)}</span> / <span class="${cls(e.ret60)}">${pct(e.ret60)}</span> / <span class="${cls(e.ret250)}">${pct(e.ret250)}</span></b></div>
  <div class="row"><span>KD / RSI / MACD柱</span><b>${fmt(e.k,1)}/${fmt(e.d,1)}・${fmt(e.rsi,1)}・${fmt(e.macd_hist,3)}</b></div>
  <div class="row"><span>近一年配息 / 殖利率</span><b>${fmt(e.div_annual,3)} 元・${fmt(e.yield)}%</b></div>
- <div class="row"><span>均線位置</span><b style="font-size:12px">${maLine(e)}</b></div></article>`).join('')
+ <div class="row"><span>均線位置</span><b style="font-size:12px">${maLine(e)}</b></div>
+ <div class="row need"><span>月領試算</span><b>${needText(e,target)}</b></div></article>`).join('')
  ||'<p class="sub">查無符合的 ETF</p>';
 }
 function combo(){
@@ -179,9 +199,26 @@ function combo(){
    return `<tr><td>${e.code} ${e.name}</td><td>${fmt(e.price)}</td><td>${fmt(e.div_annual,3)}</td><td>${lots} 張</td><td>${money(cost)}</td></tr>`}).join('');
  $('combo').innerHTML=`<div class="table-wrap"><table><tr><th>組合（0056+00878+00919 平均分攤）</th><th>股價</th><th>近一年配息/股</th><th>約需張數</th><th>約需金額</th></tr>${html}
  <tr><td><b>合計</b></td><td></td><td></td><td></td><td><b>${money(total)}</b></td></tr></table></div>`;
- const cheap=DATA.filter(e=>costFor(e,target)!=null).sort((a,b)=>costFor(a,target)-costFor(b,target)).slice(0,8);
- $('cheapest').innerHTML=`<div class="table-wrap"><table class="rank"><tr><th>ETF</th><th>股價</th><th>殖利率%</th><th>約需張數</th><th>約需金額</th></tr>`+
-  cheap.map(e=>`<tr><td onclick="showDetail('${e.code}')">${e.code} ${e.name}</td><td>${fmt(e.price)}</td><td>${fmt(e.yield)}</td><td>${lotsFor(e,target)} 張</td><td>${money(costFor(e,target))}</td></tr>`).join('')+'</table></div>';
+ renderNeedTable(target);
+}
+function renderNeedTable(target){
+ target=target||(+$('target').value||30000);
+ const q=$('needQ').value.trim(),so=$('needSort').value;
+ let list=DATA.filter(e=>!q||e.code.includes(q)||e.name.includes(q));
+ const val=(e,k)=>{const n=monthlyNeed(e,target);return k==='cost'?(n?n.cost:null):k==='lots'?(n?n.lots:null):e[k]};
+ list.sort((a,b)=>{
+  if(so==='code')return a.code.localeCompare(b.code);
+  const va=val(a,so),vb=val(b,so);
+  if(va==null&&vb==null)return a.code.localeCompare(b.code);
+  if(va==null)return 1; if(vb==null)return -1;
+  return so==='yield'?vb-va:va-vb;
+ });
+ const ok=list.filter(e=>monthlyNeed(e,target)).length;
+ $('needCount').textContent=`月領 ${target.toLocaleString()} 元：共 ${list.length} 檔，其中 ${ok} 檔可估算、${list.length-ok} 檔尚無資料（點 ETF 看詳情，表格可上下左右滑）`;
+ $('cheapest').innerHTML=`<div class="all-wrap"><table class="rank"><thead><tr><th>ETF</th><th>股價</th><th>近一年配息/股</th><th>月均配息/張</th><th>殖利率%</th><th>約需張數</th><th>約需金額</th></tr></thead><tbody>`+
+  list.map(e=>{const n=monthlyNeed(e,target);
+   return `<tr><td onclick="showDetail('${e.code}')">${e.code} ${e.name}<br><span class="code">${e.div_freq||'尚無資料'}</span></td><td>${fmt(e.price)}</td><td>${e.div_annual>0?fmt(e.div_annual,3):'尚無資料'}</td><td>${n?money(n.monthlyPerLot):'尚無資料'}</td><td>${fmt(e.yield)}</td><td>${n?n.lots.toLocaleString()+' 張':'尚無資料'}</td><td>${n?money(n.cost):'尚無資料'}</td></tr>`}).join('')+
+  '</tbody></table></div>';
 }
 function maSeries(closes,n){const out=new Array(closes.length).fill(null);let s=0;
  for(let i=0;i<closes.length;i++){s+=closes[i];if(i>=n)s-=closes[i-n];if(i>=n-1)out[i]=s/n}return out}
@@ -239,7 +276,8 @@ async function showDetail(code){
  <div class="row"><span>均線位置</span><b>${maLine(e)}</b></div>
  <div class="row"><span>配息頻率 / 近一年總額 / 殖利率</span><b>${e.div_freq||'尚無資料'}・${fmt(e.div_annual,3)} 元・${fmt(e.yield)}%</b></div>
  <div class="row"><span>最近一次配息</span><b>${e.div_last==null?'尚無資料':fmt(e.div_last,3)+' 元（'+e.div_last_date+'）'}</b></div>
- <div class="row"><span>月領 ${target.toLocaleString()} 元約需</span><b>${lots==null?'近一年無配息，無法估算':lots+' 張，約 '+money(lots*1000*e.price)}</b></div>
+ <div class="row need"><span>月領試算（單檔）</span><b>${needText(e,target)}</b></div>
+ <div class="row"><span>估算方式</span><b>近一年配息 ${e.div_annual>0?fmt(e.div_annual,3)+' 元':'尚無資料'} ÷12×1000＝每張月均 ${lots==null?'尚無資料':money(e.div_annual/12*1000)}；配息不保證</b></div>
  <div class="row"><span>成立 / 上市日期</span><b>${e.founded||'尚無資料'} / ${e.listed||'尚無資料'}${e.listed_approx?'（上市日為最早行情日）':''}</b></div>
  <div class="row"><span>發行人</span><b>${e.issuer||'尚無資料'}</b></div>
  <div class="row"><span>追蹤指數</span><b>${e.index||'尚無資料'}</b></div>
@@ -271,7 +309,8 @@ fetch('data.json?v='+Date.now()).then(r=>r.json()).then(d=>{
  render();combo();renderOverview();renderGroup();
 }).catch(err=>{$('meta').textContent='資料載入失敗，請稍後重新整理。'});
 ['q','freq','cat','sort'].forEach(id=>$(id).addEventListener('input',render));
-$('target').addEventListener('input',()=>{combo();if($('sort').value==='cost')render()});
+$('target').addEventListener('input',()=>{combo();render()});
+['needQ','needSort'].forEach(id=>$(id).addEventListener('input',()=>renderNeedTable()));
 $('signals').addEventListener('click',ev=>{if(ev.target.dataset.s===undefined)return;
  signal=ev.target.dataset.s;document.querySelectorAll('#signals .chip').forEach(c=>c.classList.toggle('on',c===ev.target));render()});
 $('ovTabs').addEventListener('click',ev=>{if(!ev.target.dataset.ov)return;ovTab=ev.target.dataset.ov;
