@@ -59,7 +59,13 @@ dialog::backdrop{background:rgba(0,0,0,.65)}button.close{float:right;background:
 .tab.on{background:var(--acc);color:#0B1F3A;border-color:var(--acc);font-weight:800}
 .panel{display:none}.panel.on{display:block}
 .big{font-size:20px;font-weight:800;line-height:1.5}.big .acc{color:var(--acc)}
-.combo-sum{background:linear-gradient(160deg,#16305A,#0E2442);border:1px solid var(--acc);border-radius:16px;padding:20px;margin:14px 0;text-align:center;box-shadow:0 10px 28px rgba(0,0,0,.35)}.hero-label{color:var(--mut);font-size:13px;letter-spacing:.18em}.hero-num{font-size:44px;font-weight:800;color:var(--acc);line-height:1.15;margin:4px 0;font-variant-numeric:tabular-nums}.hero-num small{font-size:18px;font-weight:600}.hero-sub{font-size:17px;font-weight:700;color:var(--tx)}.combo-sum .sub{text-align:left;margin-top:10px}
+.combo-sum{background:linear-gradient(160deg,#16305A,#0E2442);border:1px solid var(--acc);border-radius:16px;padding:20px;margin:14px 0;text-align:center;box-shadow:0 10px 28px rgba(0,0,0,.35)}.hero-label{color:var(--mut);font-size:12px;letter-spacing:.18em}.hero-num{font-size:52px;font-weight:800;color:var(--acc);line-height:1.12;margin:4px 0;font-variant-numeric:tabular-nums}.hero-num small{font-size:18px;font-weight:600}.hero-sub{font-size:20px;font-weight:800;color:var(--tx);font-variant-numeric:tabular-nums}.combo-sum .sub{text-align:left;margin-top:10px;font-size:12px}
+.calc-sticky{position:sticky;top:64px;z-index:4;background:linear-gradient(180deg,#10294D,#0E2442);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin:10px 0;box-shadow:0 10px 24px rgba(0,0,0,.35)}
+.calc-sticky .controls{margin:0}.calc-sticky h3.sec{margin:10px 0 4px}.calc-sticky .combo-picker{margin:6px 0}.calc-sticky .combo-btn{min-height:0;padding:10px 12px}
+.sticky-result{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:baseline;border-top:1px solid var(--line);padding-top:8px;margin-top:8px;font-variant-numeric:tabular-nums}
+.sticky-result .sr-label{color:var(--mut);font-size:12px}.sticky-result .sr-monthly{color:var(--acc);font-size:26px;font-weight:800}.sticky-result .sr-cost{color:var(--tx);font-size:16px;font-weight:700}.sticky-result .sr-note{color:var(--mut);font-size:12px}
+.hot-search{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}.controls .hot-search{flex:1 1 100%;margin:0}.hot-search span{color:var(--mut);font-size:12px}.hot-search .chip{padding:6px 11px}
+.card .row{font-size:13px}.card .card-yield b{color:var(--acc);font-size:16px}
 .combo-picker{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
 .combo-btn{border:1px solid var(--line);background:#0E2442;color:var(--tx);border-radius:14px;padding:16px 14px;min-height:84px;cursor:pointer;text-align:left;font:inherit;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .combo-btn b{display:block;font-size:17px;margin-bottom:3px}.combo-btn span{display:block;color:var(--mut);font-size:12px;line-height:1.5}
@@ -101,10 +107,16 @@ canvas{width:100%;height:200px;display:block}canvas.mini{height:90px}
  .mine-row input{width:72px}
  .hold-wrap table{min-width:0}
  .combo-picker{grid-template-columns:1fr}
- .combo-btn{padding:14px;min-height:0}.hero-num{font-size:36px}
+ .combo-btn{padding:14px;min-height:0}.hero-num{font-size:40px}.hero-sub{font-size:17px}
+ .calc-sticky{top:60px;padding:8px 10px}
+ .calc-sticky .controls{gap:6px}.calc-sticky .controls>*{flex:1 1 auto}
+ .calc-sticky label{width:auto}.calc-sticky label input{width:96px!important;flex:none}
+ .calc-sticky .combo-picker{grid-template-columns:repeat(3,1fr);gap:6px}
+ .calc-sticky .combo-btn{padding:8px 7px}.calc-sticky .combo-btn b{font-size:13px}.calc-sticky .combo-btn span{font-size:10px}
+ .sticky-result .sr-monthly{font-size:22px}.sticky-result .sr-cost{font-size:14px}
  .pie-wrap{justify-content:center}
  .pie-svg{flex-basis:200px;width:200px;height:200px}
- .pie-legend{flex-basis:100%;grid-template-columns:1fr 1fr}
+ .pie-legend{flex-basis:100%;grid-template-columns:1fr}
  .pie-legend button{font-size:12px;padding:6px 7px}
 }
 </style></head><body>
@@ -120,6 +132,7 @@ canvas{width:100%;height:200px;display:block}canvas.mini{height:90px}
 </nav>
 <div class="panel on" id="panel-calc">
 <section><h2>想每個月領多少？</h2>
+<div class="calc-sticky" id="calcSticky">
 <div class="controls"><label>每個月想領（元）<input id="target" type="number" value="30000" min="1000" step="1000" style="width:130px"></label>
 <div class="chips" id="targetChips"><button class="chip" data-t="10000">1 萬</button><button class="chip on" data-t="30000">3 萬</button><button class="chip" data-t="50000">5 萬</button><button class="chip" data-t="100000">10 萬</button></div></div>
 <h3 class="sec">推薦組合（一鍵切換）</h3>
@@ -128,12 +141,15 @@ canvas{width:100%;height:200px;display:block}canvas.mini{height:90px}
 <button type="button" class="combo-btn" data-combo="steady" aria-pressed="false"><b>2. 穩一點</b><span>0050＋00878＋00679B<br>市值＋高股息＋美債</span></button>
 <button type="button" class="combo-btn" data-combo="growth" aria-pressed="false"><b>3. 成長＋配息</b><span>0050＋00919<br>長期成長＋現金流</span></button>
 </div>
+<div class="sticky-result" id="stickyResult" aria-live="polite"><span class="sr-label">月均換算約領</span><span class="sr-monthly">載入中…</span></div>
+</div>
 <p class="sub" id="comboIntro"></p>
 <div id="combo"></div>
 <p class="sub">以上為試算範例，非買賣建議；配息不保證，金額可能變動且可能包含本金。</p>
 <h3 class="sec">只買一檔的話，要買幾張？（列入的每一檔都可查）</h3>
 <div class="controls">
 <input id="needQ" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="查代號或名稱，例如 0056、元大高股息">
+<div class="hot-search" aria-label="熱門搜尋"><span>熱門搜尋</span><button type="button" class="chip" data-hot="0050" data-hot-target="needQ">0050</button><button type="button" class="chip" data-hot="0056" data-hot-target="needQ">0056</button><button type="button" class="chip" data-hot="00878" data-hot-target="needQ">00878</button><button type="button" class="chip" data-hot="00919" data-hot-target="needQ">00919</button></div>
 <select id="needSort"><option value="cost">依達標成本低→高</option><option value="lots">依需買張數少→多</option><option value="yield">依殖利率高→低</option><option value="code">依代號</option></select>
 </div>
 <p class="sub" id="needCount"></p>
@@ -163,6 +179,7 @@ canvas{width:100%;height:200px;display:block}canvas.mini{height:90px}
 <section id="allEtf"><h2>ETF 列表（已排除冷門）</h2><p class="sub">規模太小、流動性差的 ETF 不列入，標準見頁面上方；搜尋也只找列入的 ETF。</p>
 <div class="controls">
 <input id="q" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="搜尋代號或名稱，例如 0050、元大">
+<div class="hot-search" aria-label="熱門搜尋"><span>熱門搜尋</span><button type="button" class="chip" data-hot="0050" data-hot-target="q">0050</button><button type="button" class="chip" data-hot="0056" data-hot-target="q">0056</button><button type="button" class="chip" data-hot="00878" data-hot-target="q">00878</button><button type="button" class="chip" data-hot="00919" data-hot-target="q">00919</button></div>
 <select id="freq"><option value="">全部配息頻率</option><option>月配</option><option>季配</option><option>半年配</option><option>年配</option><option>近一年無配息</option></select>
 <select id="cat"><option value="">全部類型</option><option>股票</option><option>債券</option><option>主動股票</option><option>主動債券</option><option>槓桿反向</option><option>期貨</option><option>多資產</option><option>外幣級別</option></select>
 <select id="sort"><option value="code">依代號</option><option value="yield">殖利率高→低</option><option value="cost">月領達標成本低→高</option>
@@ -186,6 +203,7 @@ canvas{width:100%;height:200px;display:block}canvas.mini{height:90px}
 <div class="controls">
 <input id="mineQ" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="搜尋要加入的 ETF，例如 0056、元大高股息">
 </div>
+<div class="hot-search" aria-label="熱門搜尋"><span>熱門搜尋</span><button type="button" class="chip" data-hot="0050" data-hot-target="mineQ">0050</button><button type="button" class="chip" data-hot="0056" data-hot-target="mineQ">0056</button><button type="button" class="chip" data-hot="00878" data-hot-target="mineQ">00878</button><button type="button" class="chip" data-hot="00919" data-hot-target="mineQ">00919</button></div>
 <div class="suggest" id="mineSuggest"></div>
 <div id="mineList"></div>
 <div id="mineSummary"></div>
@@ -295,12 +313,12 @@ function render(){
  const exHit=excludedHit(q);
  $('count').textContent=`共 ${list.length} 檔（點卡片看詳情）`+(exHit.length?`；另有 ${exHit.length} 檔符合搜尋但因規模太小或流動性差已排除（${exHit.slice(0,3).map(e=>e.code+' '+e.name).join('、')}${exHit.length>3?' 等':''}）`:'');
  $('grid').innerHTML=list.slice(0,1000).map(e=>`<article class="card" onclick="showDetail('${e.code}')">
- <h3>${e.name}</h3><div class="code">${e.code}・${e.div_freq||'尚無資料'}・${e.category||''}</div>
+ <h3>${e.name}</h3><div class="code">${e.code}・${e.category||''}</div>
  <div class="price">${fmt(e.price)} <span class="${cls(e.change_pct)}" style="font-size:15px">今天 ${pct(e.change_pct)}</span></div>
- <div class="row"><span>近一年配息</span><b>${fmt(e.div_annual,3)} 元（殖利率 ${fmt(e.yield)}%）</b></div>
- <div class="row"><span>規模 / 近20日日均成交額</span><b>${aumText(e)} / ${turnoverText(e)}</b></div>
- <div class="row need"><span>只買這檔</span><b>${needText(e,target)}</b></div>
- <div class="sub">點卡片看圖表和詳細指標</div></article>`).join('')
+ <div class="row card-yield"><span>殖利率</span><b>${fmt(e.yield)}%</b></div>
+ <div class="row"><span>配息頻率</span><b>${e.div_freq||'尚無資料'}</b></div>
+ <div class="row"><span>規模</span><b>${aumText(e)}</b></div>
+ <div class="sub">點卡片看 KD、RSI、均線與詳細指標</div></article>`).join('')
  ||'<p class="sub">查無符合的 ETF</p>';
 }
 const COMBOS={
@@ -331,6 +349,8 @@ function combo(){
   btn.classList.toggle('on',on);
   btn.setAttribute('aria-pressed',on?'true':'false');
  });
+ const sr=$('stickyResult');
+ if(sr)sr.innerHTML=`<span class="sr-label">月均換算約領</span><span class="sr-monthly">${Math.round(totalMonthly).toLocaleString()} 元/月</span><span class="sr-cost">約需 ${money(totalCost)}・${totalLots} 張</span><span class="sr-note">${def.name}・目標 ${target.toLocaleString()} 元</span>`;
  $('combo').innerHTML=`<div class="combo-sum"><div class="hero-label">月均換算約領</div><div class="hero-num">${Math.round(totalMonthly).toLocaleString()} <small>元 / 月</small></div><div class="hero-sub">約需 ${money(totalCost)}・共買 ${totalLots} 張</div>
  <div class="sub">目標 ${target.toLocaleString()} 元 ÷ ${count} 檔，每檔負責約 ${Math.round(share).toLocaleString()} 元；共買 ${totalLots} 張，約需 ${money(totalCost)}。因張數要買整張，月均換算會略高於目標。實際入帳依各檔頻率：月配每月、季配每季一次領約 3 倍月均、半年配每半年約 6 倍、年配每年約 12 倍，實際每次金額看下表。${missing?'其中 '+missing+' 檔尚無資料，合計未包含該檔。':''}</div></div>
  <div class="table-wrap"><table><tr><th>買哪一檔</th><th>這檔每次約領（依配息頻率）</th><th>買幾張</th><th>約需金額</th></tr>${html}
@@ -415,7 +435,7 @@ function holdingsPieHtml(h,esc){
   const x1=(cx+r*Math.cos(a1)).toFixed(2),y1=(cy+r*Math.sin(a1)).toFixed(2);
   return `<path data-pie="${i}" d="M${cx},${cy} L${x0},${y0} A${r},${r} 0 ${f>0.5?1:0} 1 ${x1},${y1} Z" fill="${s.color}"><title>${esc(s.name)} ${fmt(s.w)}%</title></path>`;
  }).join('');
- const legend=slices.map((s,i)=>`<button type="button" data-pie="${i}" title="${esc(s.name)} ${fmt(s.w)}%"><span class="dot" style="background:${s.color}"></span><span class="nm">${esc(s.name)}</span><span class="pc">${fmt(s.w)}%</span></button>`).join('');
+ const legend=slices.slice(0,5).map((s,i)=>`<button type="button" data-pie="${i}" title="${esc(s.name)} ${fmt(s.w)}%"><span class="dot" style="background:${s.color}"></span><span class="nm">${esc(s.name)}</span><span class="pc">${fmt(s.w)}%</span></button>`).join('');
  const note=(negOnly?'此檔為反向型，成分為期貨空單（負權重），圓餅以權重絕對值繪製，圖例占比為絕對值。':'')
   +(Math.abs(totalPos-100)>2?`成分權重合計約 ${totalPos.toFixed(2)}%（槓桿/反向型含期貨或現金部位），圓餅依各成分權重比例繪製。`:'')
   +(negCount?`另有 ${negCount} 檔負權重成分未納入圓餅，請看下方表格。`:'');
@@ -423,7 +443,7 @@ function holdingsPieHtml(h,esc){
   <svg class="pie-svg" viewBox="0 0 200 200" role="img" aria-label="成分股圓餅圖，前十大合計 ${topSum.toFixed(2)}%">${shapes}</svg>
   <div class="pie-legend">${legend}</div>
  </div>
- <div class="pie-info" id="pieInfo">前十大合計約 ${topSum.toFixed(2)}%・點圓餅或圖例看單一成分</div>
+ <div class="pie-info" id="pieInfo">前十大合計約 ${topSum.toFixed(2)}%・圖例顯示前五大，點任一扇區看名稱與占比</div>
  ${note?`<p class="sub">${note}</p>`:''}`;
 }
 function bindHoldingsPie(h){
@@ -551,8 +571,8 @@ function renderMine(){
   const ga=g.reduce((a,r)=>a+r.annual,0),gc=g.reduce((a,r)=>a+(r.cost||0),0);
   return `<tr><td>${f}（${g.length} 檔）</td><td>${money(gc)}</td><td>${money(ga)}</td><td><b>${div?money(ga/div):'0 元'}</b><br><span class="code">${label}</span></td></tr>`;
  }).join('');
- sum.innerHTML=`<div class="combo-sum"><div class="big">共 ${rows.length} 檔・${totalLots.toLocaleString()} 張・共花約 <span class="acc">${money(totalCost)}</span></div>
- <div class="sub">預估配息換算：月均約 ${money(totalAnnual/12)}、季均約 ${money(totalAnnual/4)}、半年均約 ${money(totalAnnual/2)}、年配息約 ${money(totalAnnual)}。這是平均換算，實際入帳依各檔頻率（季配每季一次領約 3 倍月均），見下方分組與每檔標示。</div></div>
+ sum.innerHTML=`<div class="combo-sum"><div class="hero-label">月均換算約領</div><div class="hero-num">${Math.round(totalAnnual/12).toLocaleString()} <small>元 / 月</small></div><div class="hero-sub">共花約 ${money(totalCost)}・共 ${rows.length} 檔・${totalLots.toLocaleString()} 張</div>
+ <div class="sub">預估配息換算：季均約 ${money(totalAnnual/4)}、半年均約 ${money(totalAnnual/2)}、年配息約 ${money(totalAnnual)}。這是平均換算，實際入帳依各檔頻率（季配每季一次領約 3 倍月均），見下方分組與每檔標示。</div></div>
  <div class="sumgrid">
  <div class="stat"><b>${money(totalAnnual/12)}</b><span>月均換算</span></div>
  <div class="stat"><b>${money(totalAnnual/4)}</b><span>季均換算</span></div>
@@ -616,6 +636,12 @@ $('target').addEventListener('input',()=>{combo();render()});
 $('target').addEventListener('change',()=>{$('target').value=getTarget();combo();render()});
 ['needQ','needSort'].forEach(id=>$(id).addEventListener('input',()=>renderNeedTable()));
 $('mineQ').addEventListener('input',renderMineSuggest);
+document.querySelectorAll('[data-hot]').forEach(btn=>btn.addEventListener('click',()=>{
+ const input=$(btn.dataset.hotTarget);if(!input)return;
+ input.value=btn.dataset.hot;
+ input.dispatchEvent(new Event('input',{bubbles:true}));
+ input.focus();
+}));
 $('comboPicker').addEventListener('click',ev=>{
  const btn=ev.target.closest('[data-combo]');if(!btn||!COMBOS[btn.dataset.combo])return;
  curCombo=btn.dataset.combo;combo()});
