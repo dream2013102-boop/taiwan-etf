@@ -142,6 +142,12 @@ canvas{width:100%;height:200px;display:block}canvas.mini{height:90px}
 .cal-row .amt{margin-left:auto;font-weight:800;white-space:nowrap}
 .cal-row .mine-amt{color:var(--acc);font-weight:800;white-space:nowrap}
 @media (max-width:640px){.cal-grid{gap:3px}.cal-cell{min-height:78px;padding:4px 3px;border-radius:8px}.cal-cell .d{font-size:13px}.cal-cell .n,.cal-cell .mine{font-size:10px}.cal-cell .cc{font-size:9px;letter-spacing:0}.cal-cell .cname{font-size:9px}.tab{font-size:13px;padding:11px 1px}}
+.tax-box{background:linear-gradient(160deg,#16305A,#0E2442);border:1px solid var(--acc);border-radius:16px;padding:16px;margin:14px 0}
+.tax-box h3{margin:0 0 8px;color:var(--acc);font-size:17px}
+.tax-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0}
+.tax-grid .stat{cursor:default}.tax-grid .stat b{font-size:19px;color:var(--acc)}
+.tax-note{color:var(--mut);font-size:12px;line-height:1.7}
+@media(max-width:640px){.tax-grid{grid-template-columns:repeat(2,1fr)}}
 </style></head><body>
 <header><h1>台灣ETF成效</h1><div class="sub" id="meta">載入中…</div></header>
 <main>
@@ -170,6 +176,13 @@ canvas{width:100%;height:200px;display:block}canvas.mini{height:90px}
 <p class="sub" id="comboIntro"></p>
 <div id="combo"></div>
 <p class="sub">以上為試算範例，非買賣建議；配息不保證，金額可能變動且可能包含本金。</p>
+<div class="tax-box" id="comboTax"></div>
+<div class="tax-box"><h3>股利稅費試算（自己輸入）</h3>
+<div class="controls"><label>單次配息金額（元）<input id="taxPer" type="number" value="30000" min="0" step="1000" style="width:130px"></label>
+<label>一年配幾次<select id="taxTimes"><option value="12">12 次（月配）</option><option value="4">4 次（季配）</option><option value="2">2 次（半年配）</option><option value="1">1 次（年配）</option></select></label>
+<label>所得稅率級距<select id="taxRate"><option value="0.05">5%</option><option value="0.12" selected>12%</option><option value="0.20">20%</option><option value="0.30">30%</option><option value="0.40">40%</option></select></label></div>
+<div id="taxStandalone"></div>
+<p class="tax-note">二代健保補充保費：單次配息達 2 萬元（含）以上才扣 2.11%，未達 2 萬不扣（看單次、不是年累計）。所得稅二擇一：併入綜合所得（股利 8.5% 可抵減、上限 8 萬元）或分離課稅 28%，上面兩種都算給你比較。ETF 配息可能含資本利得、收益平準金等非股利成分，實際課稅依配息通知的 54C 股利金額與申報為準，本試算為估算、不保證。</p></div>
 <h3 class="sec">只買一檔的話，要買幾張？（列入的每一檔都可查）</h3>
 <div class="controls">
 <input id="needQ" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="查代號或名稱，例如 0056、元大高股息">
@@ -258,7 +271,7 @@ canvas{width:100%;height:200px;display:block}canvas.mini{height:90px}
 <div class="hot-search" aria-label="熱門搜尋"><span>熱門搜尋</span><button type="button" class="chip" data-hot="0050" data-hot-target="mineQ">0050</button><button type="button" class="chip" data-hot="0056" data-hot-target="mineQ">0056</button><button type="button" class="chip" data-hot="00878" data-hot-target="mineQ">00878</button><button type="button" class="chip" data-hot="00919" data-hot-target="mineQ">00919</button></div>
 <div class="suggest" id="mineSuggest"></div>
 <div id="mineList"></div>
-<div id="mineSummary"></div>
+<div id="mineSummary"></div><div class="tax-box" id="mineTax" style="display:none"></div>
 <p class="sub">算法：成本＝張數×1000×股價；預估年配息＝張數×1000×近一年配息總額；月均＝年配息÷12、季均＝÷4、半年＝÷2。實際入帳時間依各檔配息頻率（月配每月、季配每季、半年配每半年、年配每年），金額以近一年配息估算，配息會變動、不保證且可能包含本金，僅供參考。</p>
 </section>
 </div>
@@ -380,20 +393,70 @@ const COMBOS={
  growth:{name:'成長＋配息',codes:['0050','00919'],desc:'簡單兩檔：0050 負責長期成長，00919 負責配息現金流，好管理。'}
 };
 let curCombo='cashflow';
+
+const FREQ_TIMES={'月配':12,'季配':4,'半年配':2,'年配':1};
+function nhiOf(perPayout,times){return perPayout>=20000?perPayout*0.0211*times:0}
+function taxCalc(rows,rate){
+ const annual=rows.reduce((a,r)=>a+r.annual,0);
+ const nhi=rows.reduce((a,r)=>a+nhiOf(r.perPayout,r.times),0);
+ const credit=Math.min(annual*0.085,80000);
+ const combined=Math.max(0,annual*rate-credit);
+ const separate=annual*0.28;
+ const best=Math.min(combined,separate);
+ return {annual,nhi,credit,combined,separate,best,bestName:combined<=separate?'併入綜合所得':'分離課稅 28%',
+  netCombined:annual-nhi-combined,netSeparate:annual-nhi-separate,netBest:annual-nhi-best};
+}
+function taxHtml(title,rows,rate){
+ if(!rows.length||rows.every(r=>!(r.annual>0)))return '';
+ const t=taxCalc(rows,rate);
+ const perNote=rows.map(r=>`${r.label}單次約 ${Math.round(r.perPayout).toLocaleString()} 元${r.perPayout>=20000?'（達2萬，扣2.11%）':'（未達2萬，不扣補充保費）'}`).join('；');
+ return `<h3>${title}</h3>
+ <div class="controls"><label>所得稅率級距<select class="taxRateSel">
+ ${[0.05,0.12,0.20,0.30,0.40].map(r=>`<option value="${r}"${r===rate?' selected':''}>${Math.round(r*100)}%</option>`).join('')}
+ </select></label><span class="sub">切換級距即時重算，兩種課稅方式都列出比較</span></div>
+ <div class="tax-grid">
+ <div class="stat"><b>${money(t.annual)}</b><span>年配息（稅前）</span></div>
+ <div class="stat"><b>${money(t.nhi)}</b><span>二代健保補充保費/年</span></div>
+ <div class="stat"><b>${money(t.combined)}</b><span>所得稅：併入（${Math.round(rate*100)}%，抵減 ${money(t.credit)}）</span></div>
+ <div class="stat"><b>${money(t.separate)}</b><span>所得稅：分離 28%</span></div>
+ <div class="stat"><b>${money(t.netBest/12)}</b><span>稅後月均約領（${t.bestName}）</span></div>
+ <div class="stat"><b>${money(t.netBest)}</b><span>稅後年實領（${t.bestName}）</span></div>
+ </div>
+ <p class="tax-note">${perNote}。補充保費看單次金額、達 2 萬才扣 2.11%。併入所得稅＝年股利×級距－8.5%抵減（上限 8 萬）；分離＝年股利×28%。較划算的是「${t.bestName}」，稅後月均約 ${money(t.netBest/12)}（併入 ${money(t.netCombined/12)}/月、分離 ${money(t.netSeparate/12)}/月）。ETF 配息可能含非股利成分，實際依配息通知 54C 與申報為準，估算不保證。</p>`;
+}
+let taxRate=0.12,comboTaxRows=[],mineTaxRows=[];
+function renderTaxes(){
+ const ct=$('comboTax'); if(ct)ct.innerHTML=taxHtml('推薦組合稅後約領',comboTaxRows,taxRate)||'<h3>推薦組合稅後約領</h3><p class="tax-note">尚無資料</p>';
+ const mt=$('mineTax'); if(mt){const h=taxHtml('我的持股稅後約領',mineTaxRows,taxRate);mt.innerHTML=h;mt.style.display=h?'':'none';}
+ renderTaxStandalone();
+ document.querySelectorAll('.taxRateSel').forEach(sel=>sel.onchange=()=>{taxRate=parseFloat(sel.value);const tr=$('taxRate');if(tr)tr.value=String(taxRate);renderTaxes();});
+}
+function renderTaxStandalone(){
+ const box=$('taxStandalone');if(!box)return;
+ const per=Math.max(0,+$('taxPer').value||0),times=+$('taxTimes').value||12;
+ const t=taxCalc([{annual:per*times,perPayout:per,times}],taxRate);
+ box.innerHTML=`<div class="tax-grid">
+ <div class="stat"><b>${money(per*times)}</b><span>年配息（稅前）</span></div>
+ <div class="stat"><b>${money(t.nhi)}</b><span>補充保費/年${per>=20000?'（單次達2萬）':'（單次未達2萬，不扣）'}</span></div>
+ <div class="stat"><b>${money(t.combined)}</b><span>所得稅併入（抵減 ${money(t.credit)}）</span></div>
+ <div class="stat"><b>${money(t.separate)}</b><span>所得稅分離 28%</span></div>
+ <div class="stat"><b>${money(t.netBest/times)}</b><span>稅後單次實領（${t.bestName}）</span></div>
+ <div class="stat"><b>${money(t.netBest/12)}</b><span>稅後月均約領</span></div></div>`;
+}
 function combo(){
  const target=getTarget();
  const def=COMBOS[curCombo]||COMBOS.cashflow;
  const rows=def.codes.map(c=>DATA.find(e=>e.code===c)).filter(Boolean);
  const count=def.codes.length;
  const share=target/count;
- let totalCost=0,totalLots=0,totalMonthly=0,missing=0;
+ let totalCost=0,totalLots=0,totalMonthly=0,missing=0;comboTaxRows=[];
  const html=def.codes.map(code=>{
    const e=rows.find(x=>x.code===code);
    if(!e){missing++;return `<tr><td>${code}<br><span class="code">尚無資料</span></td><td class="payout">尚無資料</td><td>尚無資料</td><td>尚無資料</td></tr>`}
    const n=monthlyNeed(e,share);
    if(!n){missing++;return `<tr><td>${e.code} ${e.name}<br><span class="code">${e.div_freq||'尚無資料'}</span></td><td class="payout">尚無資料（近一年無配息或股價缺資料）</td><td>尚無資料</td><td>尚無資料</td></tr>`}
    const lots=n.lots, cost=n.cost, monthly=n.actual;
-   totalCost+=cost; totalLots+=lots; totalMonthly+=monthly;
+   totalCost+=cost; totalLots+=lots; totalMonthly+=monthly;const _t=FREQ_TIMES[e.div_freq]||12;comboTaxRows.push({label:e.code+' ',annual:monthly*12,perPayout:monthly*12/_t,times:_t});
    return `<tr><td>${e.code} ${e.name}<br><span class="code">${e.div_freq||'尚無資料'}</span></td><td class="payout">${payoutText(e,monthly)}<br><span class="code">${lots} 張 × ${perLotText(e,n.monthlyPerLot)}</span></td><td>${lots} 張</td><td>${money(cost)}</td></tr>`}).join('');
  const intro=$('comboIntro');
  if(intro)intro.innerHTML=`<b>${def.name}：${def.codes.join('＋')}</b>。${def.desc}下面 ${count} 檔平均分攤：<b>每一檔只負責目標的 1/${count}</b>，加起來才是你要的月領，不是 ${count} 倍。`;
@@ -408,7 +471,7 @@ function combo(){
  <div class="sub">目標 ${target.toLocaleString()} 元 ÷ ${count} 檔，每檔負責約 ${Math.round(share).toLocaleString()} 元；共買 ${totalLots} 張，約需 ${money(totalCost)}。因張數要買整張，月均換算會略高於目標。實際入帳依各檔頻率：月配每月、季配每季一次領約 3 倍月均、半年配每半年約 6 倍、年配每年約 12 倍，實際每次金額看下表。${missing?'其中 '+missing+' 檔尚無資料，合計未包含該檔。':''}</div></div>
  <div class="table-wrap"><table><tr><th>買哪一檔</th><th>這檔每次約領（依配息頻率）</th><th>買幾張</th><th>約需金額</th></tr>${html}
  <tr><td><b>${count} 檔合計</b></td><td><b>月均換算約 ${Math.round(totalMonthly).toLocaleString()} 元</b></td><td><b>${totalLots} 張</b></td><td><b>${money(totalCost)}</b></td></tr></table></div>`;
- renderNeedTable(target);
+ renderNeedTable(target);renderTaxes();
 }
 function renderNeedTable(target){
  target=target||getTarget();
@@ -603,8 +666,9 @@ function renderMine(){
  const rows=mineRows();
  if(!rows.length){
   box.innerHTML=`<div class="empty">還沒有加入任何 ETF<br>在上面搜尋代號或名稱，點一下就加入，再填你買了幾張。<br><button class="addbtn" onclick="quickAddCombo()" style="margin-top:10px">先加入 0056＋00878＋00919 各 10 張試算</button></div>`;
-  sum.innerHTML='';return;
+  sum.innerHTML='';mineTaxRows=[];renderTaxes();return;
  }
+ mineTaxRows=rows.map(r=>{const t=FREQ_TIMES[r.e.div_freq]||12;return{label:r.e.code+' ',annual:r.annual,perPayout:r.annual/t,times:t}});
  const totalCost=rows.reduce((a,r)=>a+(r.cost||0),0);
  const totalAnnual=rows.reduce((a,r)=>a+r.annual,0);
  const totalLots=rows.reduce((a,r)=>a+r.lots,0);
@@ -635,6 +699,7 @@ function renderMine(){
  <h3 class="sec">依配息頻率分組</h3>
  <div class="table-wrap"><table><tr><th>頻率</th><th>成本小計</th><th>年配息小計</th><th>每次約領</th></tr>${groupHtml}</table></div>
  <div class="controls" style="margin-top:12px"><button class="delbtn" onclick="clearMine()">全部清除</button></div>`;
+ renderTaxes();
 }
 function addMine(code,lots){
  const ex=MINE.find(m=>m.code===code);
@@ -789,4 +854,7 @@ $('calScope').addEventListener('click',ev=>{if(!ev.target.dataset.calScope)retur
 $('calQ').addEventListener('input',()=>{calDay=null;renderCalendar()});
 $('calGrid').addEventListener('click',ev=>{const cell=ev.target.closest('[data-cal-day]');if(!cell)return;
  calDay=calDay===cell.dataset.calDay?null:cell.dataset.calDay;renderCalendar()});
+['taxPer','taxTimes'].forEach(id=>{const el=$(id);if(el)el.addEventListener('input',renderTaxStandalone)});
+const _tr=$('taxRate');if(_tr)_tr.addEventListener('change',()=>{taxRate=parseFloat(_tr.value);renderTaxes()});
+renderTaxStandalone();
 </script></body></html>
