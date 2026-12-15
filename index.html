@@ -119,6 +119,23 @@ canvas{width:100%;height:200px;display:block}canvas.mini{height:90px}
  .pie-legend{flex-basis:100%;grid-template-columns:1fr}
  .pie-legend button{font-size:12px;padding:6px 7px}
 }
+.cal-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0}
+.cal-head .cal-title{font-size:22px;font-weight:800;color:var(--acc);min-width:130px;text-align:center}
+.cal-nav{border:1px solid var(--line);background:#0E2442;color:var(--tx);border-radius:10px;padding:9px 14px;cursor:pointer;font-size:15px}
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin:10px 0}
+.cal-dow{text-align:center;color:var(--mut);font-size:12px;padding:4px 0}
+.cal-cell{min-height:64px;border:1px solid var(--line);border-radius:10px;background:#0E2442;padding:6px;cursor:pointer;text-align:left;color:var(--tx);font:inherit;min-width:0}
+.cal-cell.blank{background:transparent;border-color:transparent;cursor:default}
+.cal-cell.today{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+.cal-cell.on{background:#1B3358;border-color:var(--acc)}
+.cal-cell .d{font-weight:800;font-size:14px}
+.cal-cell .n{display:block;color:var(--mut);font-size:11px;margin-top:2px}
+.cal-cell .mine{display:block;color:var(--acc);font-size:11px;font-weight:800;margin-top:2px;overflow-wrap:anywhere}
+.cal-row{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0;background:#0E2442;cursor:pointer}
+.cal-row .dt{color:var(--acc);font-weight:800;white-space:nowrap}
+.cal-row .amt{margin-left:auto;font-weight:800;white-space:nowrap}
+.cal-row .mine-amt{color:var(--acc);font-weight:800;white-space:nowrap}
+@media (max-width:640px){.cal-cell{min-height:54px;padding:4px}.cal-cell .d{font-size:13px}.cal-cell .n,.cal-cell .mine{font-size:10px}.tab{font-size:13px;padding:11px 1px}}
 </style></head><body>
 <header><h1>台灣ETF成效</h1><div class="sub" id="meta">載入中…</div></header>
 <main>
@@ -128,6 +145,7 @@ canvas{width:100%;height:200px;display:block}canvas.mini{height:90px}
 <button class="tab" data-tab="overview">總覽</button>
 <button class="tab on" data-tab="calc">月領試算</button>
 <button class="tab" data-tab="all">全部 ETF</button>
+<button class="tab" data-tab="calendar">配息日曆</button>
 <button class="tab" data-tab="mine">我的計算機</button>
 </nav>
 <div class="panel on" id="panel-calc">
@@ -195,6 +213,34 @@ canvas{width:100%;height:200px;display:block}canvas.mini{height:90px}
 </div>
 <p class="sub" id="count"></p>
 <div class="grid" id="grid"></div>
+</section>
+</div>
+<div class="panel" id="panel-calendar">
+<section><h2>配息日曆</h2>
+<p class="sub">哪天除息、哪天錢進帳，一眼看完。切換「發放日」看入帳日、「除息日」看最後買進參與日（除息日前一營業日買進才領得到）。在「我的計算機」填了持股，這裡會自動算你預估領多少。</p>
+<div class="cal-head">
+<button type="button" class="cal-nav" id="calPrev" aria-label="上個月">‹ 上月</button>
+<div class="cal-title" id="calTitle">載入中…</div>
+<button type="button" class="cal-nav" id="calNext" aria-label="下個月">下月 ›</button>
+<button type="button" class="cal-nav" id="calToday">回到本月</button>
+</div>
+<div class="chips" id="calMode">
+<button type="button" class="chip on" data-cal-mode="pay">發放日（錢進帳）</button>
+<button type="button" class="chip" data-cal-mode="ex">除息日</button>
+</div>
+<div class="controls">
+<input id="calQ" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="查代號或名稱，例如 00919、群益">
+<div class="chips" id="calScope">
+<button type="button" class="chip on" data-cal-scope="all">全部列入 ETF</button>
+<button type="button" class="chip" data-cal-scope="mine">只看我的持股</button>
+</div>
+</div>
+<div id="calSummary"></div>
+<div class="cal-grid" id="calGrid"></div>
+<h3 class="sec" id="calListTitle">本月明細</h3>
+<div id="calList"></div>
+<p class="sub" id="calSource"></p>
+<p class="sub">預估領取＝持有張數×1000×每單位配息金額，未扣匯費與稅費；配息不保證、金額可能變動且可能包含本金，實際日期與金額以投信公告為準。冷門已排除的 ETF 不顯示（「我的計算機」既有持股除外，選「只看我的持股」會顯示）。尚未公告的配息不會出現在日曆上，不代表該檔不配息。</p>
 </section>
 </div>
 <div class="panel" id="panel-mine">
@@ -587,15 +633,15 @@ function addMine(code,lots){
  const ex=MINE.find(m=>m.code===code);
  if(ex)ex.lots=Math.round((ex.lots+(lots||1))*100)/100;
  else MINE.push({code,lots:lots||1});
- saveMine();renderMine();
+ saveMine();renderMine();renderCalendar();
 }
-function quickAddCombo(){['0056','00878','00919'].forEach(c=>{if(!MINE.find(m=>m.code===c))MINE.push({code:c,lots:10})});saveMine();renderMine()}
+function quickAddCombo(){['0056','00878','00919'].forEach(c=>{if(!MINE.find(m=>m.code===c))MINE.push({code:c,lots:10})});saveMine();renderMine();renderCalendar()}
 function setMine(code,v){const n=parseFloat(v);const m=MINE.find(x=>x.code===code);if(!m)return;
  if(!(n>0))MINE=MINE.filter(x=>x.code!==code);else m.lots=Math.round(n*100)/100;
- saveMine();renderMine()}
+ saveMine();renderMine();renderCalendar()}
 function stepMine(code,d){const m=MINE.find(x=>x.code===code);if(!m)return;setMine(code,m.lots+d)}
-function delMine(code){MINE=MINE.filter(x=>x.code!==code);saveMine();renderMine()}
-function clearMine(){MINE=[];saveMine();renderMine()}
+function delMine(code){MINE=MINE.filter(x=>x.code!==code);saveMine();renderMine();renderCalendar()}
+function clearMine(){MINE=[];saveMine();renderMine();renderCalendar()}
 function renderMineSuggest(){
  const q=normQ($('mineQ').value),box=$('mineSuggest');
  if(!q||!DATA.length){box.innerHTML='';return}
@@ -605,6 +651,65 @@ function renderMineSuggest(){
  :'<p class="sub">查無符合的 ETF，換個代號或名稱試試</p>')
  +(exHit.length?`<p class="sub">另有 ${exHit.length} 檔符合但因規模太小或流動性差已排除，不提供加入（既有持股不受影響）。</p>`:'');
 }
+
+let calMode='pay',calScope='all',calDay=null;
+const calNow=new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Taipei'}));
+let calY=calNow.getFullYear(),calM=calNow.getMonth()+1;
+function calEvents(){return (META.div_calendar&&META.div_calendar.events)||[]}
+function calDateOf(e){return calMode==='pay'?e.pay_date:e.ex_date}
+function mineLots(code){const m=MINE.find(x=>x.code===code);return m?m.lots:0}
+function calFiltered(){
+ const q=normQ($('calQ')?$('calQ').value:'');
+ return calEvents().filter(e=>{
+  const d=calDateOf(e);if(!d)return false;
+  if(calScope==='mine'){if(!mineLots(e.code))return false}
+  else if(e.excluded&&!mineLots(e.code))return false;
+  if(q&&!(e.code.toUpperCase().includes(q)||e.name.includes(q)))return false;
+  return true;
+ });
+}
+function renderCalendar(){
+ const grid=$('calGrid');if(!grid)return;
+ const ym=calY+'-'+String(calM).padStart(2,'0');
+ $('calTitle').textContent=calY+' 年 '+calM+' 月';
+ const evs=calFiltered().filter(e=>calDateOf(e).startsWith(ym))
+  .sort((a,b)=>calDateOf(a).localeCompare(calDateOf(b))||a.code.localeCompare(b.code));
+ const mineTotal=evs.reduce((a,e)=>a+(e.amount!=null?mineLots(e.code)*1000*e.amount:0),0);
+ const mineCount=evs.filter(e=>mineLots(e.code)>0).length;
+ const modeLabel=calMode==='pay'?'發放':'除息';
+ $('calSummary').innerHTML=`<div class="combo-sum"><div class="hero-label">${calM} 月${modeLabel}・共 ${evs.length} 筆${calScope==='mine'?'（我的持股）':''}</div>`+
+  (MINE.length?`<div class="hero-num">${Math.round(mineTotal).toLocaleString()} <small>元</small></div><div class="hero-sub">我的持股本月預估${calMode==='pay'?'入帳':'配息'}（${mineCount} 筆）</div>`
+   :`<div class="hero-sub">到「我的計算機」填持股，這裡自動算預估領多少</div>`)+`</div>`;
+ const first=new Date(calY,calM-1,1),startDow=first.getDay();
+ const days=new Date(calY,calM,0).getDate();
+ const todayStr=calNow.getFullYear()+'-'+String(calNow.getMonth()+1).padStart(2,'0')+'-'+String(calNow.getDate()).padStart(2,'0');
+ const byDay={};
+ evs.forEach(e=>{const d=calDateOf(e);(byDay[d]=byDay[d]||[]).push(e)});
+ let html=['日','一','二','三','四','五','六'].map(d=>`<div class="cal-dow">週${d}</div>`).join('');
+ for(let i=0;i<startDow;i++)html+='<div class="cal-cell blank"></div>';
+ for(let day=1;day<=days;day++){
+  const ds=ym+'-'+String(day).padStart(2,'0');
+  const list=byDay[ds]||[];
+  const mt=list.reduce((a,e)=>a+(e.amount!=null?mineLots(e.code)*1000*e.amount:0),0);
+  html+=`<button type="button" class="cal-cell${ds===todayStr?' today':''}${calDay===ds?' on':''}" data-cal-day="${ds}" aria-label="${ds} ${list.length} 筆"><span class="d">${day}</span>`+
+   (list.length?`<span class="n">${list.length} 檔${modeLabel}</span>`:'')+
+   (mt>0?`<span class="mine">領約 ${Math.round(mt).toLocaleString()}</span>`:'')+`</button>`;
+ }
+ grid.innerHTML=html;
+ const show=calDay?evs.filter(e=>calDateOf(e)===calDay):evs;
+ $('calListTitle').textContent=(calDay?calDay+' 明細（點同一天取消）':calM+' 月明細')+'・'+show.length+' 筆';
+ $('calList').innerHTML=show.length?show.map(e=>{
+  const lots=mineLots(e.code);
+  const other=calMode==='pay'?('除息日 '+(e.ex_date||'尚未公告')):('發放日 '+(e.pay_date||'尚未公告'));
+  return `<div class="cal-row" onclick="showDetail('${e.code}')"><span class="dt">${calDateOf(e).slice(5).replace('-','/')} ${modeLabel}</span>`+
+   `<b>${escHtml(e.code)} ${escHtml(e.name)}</b><span class="code">${other}</span>`+
+   (lots>0&&e.amount!=null?`<span class="mine-amt">我領約 ${Math.round(lots*1000*e.amount).toLocaleString()} 元（${lots} 張）</span>`:'')+
+   `<span class="amt">${e.amount!=null?'每股 '+fmt(e.amount,3)+' 元':'金額尚未公告'}</span></div>`;
+ }).join(''):'<div class="empty">這個月沒有符合的已公告配息。<br>尚未公告的不會顯示，不代表不配息；可切換除息日／發放日或換個月看看。</div>';
+ const dc=META.div_calendar;
+ $('calSource').textContent=dc?('資料來源：'+dc.source+'。日曆資料更新 '+(dc.generated_at||'').replace('T',' ').slice(0,16)+'，每個交易日收盤後自動更新。'):'配息日曆資料尚未產生，請稍後重新整理。';
+}
+function calShift(n){calM+=n;if(calM<1){calM=12;calY--}if(calM>12){calM=1;calY++}calDay=null;renderCalendar()}
 fetch('data.json?v='+Date.now()).then(r=>r.json()).then(d=>{
  DATA_ALL=d.etfs;META=d;
  DATA_ALL.forEach(e=>{if(!e.div_freq)e.div_freq='近一年無配息';if(e.div_annual==null)e.div_annual=0;if(e.yield==null)e.yield=0});
@@ -615,7 +720,7 @@ fetch('data.json?v='+Date.now()).then(r=>r.json()).then(d=>{
  const c=f=>DATA.filter(e=>e.div_freq===f).length;
  $('stats').innerHTML=[['列入 ETF',DATA.length,''],['月配',c('月配'),'月配'],['季配',c('季配'),'季配'],['半年配',c('半年配'),'半年配'],['年配',c('年配'),'年配'],['近一年無配息',c('近一年無配息'),'近一年無配息']]
   .map(x=>`<button type="button" class="stat${x[2]===$('freq').value?' on':''}" data-freq="${x[2]}" aria-pressed="${x[2]===$('freq').value}" title="點選篩選：${x[0]}"><b>${x[1]}</b><span>${x[0]}</span></button>`).join('');
- render();combo();renderOverview();renderGroup();renderMine();
+ render();combo();renderOverview();renderGroup();renderMine();renderCalendar();
 }).catch(err=>{$('meta').textContent='資料載入失敗，請稍後重新整理。'});
 function switchTab(name){
  document.querySelectorAll('#mainTabs .tab').forEach(t=>t.classList.toggle('on',t.dataset.tab===name));
@@ -657,4 +762,15 @@ $('ovTabs').addEventListener('click',ev=>{if(!ev.target.dataset.ov)return;ovTab=
  document.querySelectorAll('#ovTabs .chip').forEach(c=>c.classList.toggle('on',c===ev.target));renderOverview()});
 $('grpTabs').addEventListener('click',ev=>{if(!ev.target.dataset.grp)return;grpTab=ev.target.dataset.grp;
  document.querySelectorAll('#grpTabs .chip').forEach(c=>c.classList.toggle('on',c===ev.target));renderGroup()});
+
+$('calPrev').addEventListener('click',()=>calShift(-1));
+$('calNext').addEventListener('click',()=>calShift(1));
+$('calToday').addEventListener('click',()=>{calY=calNow.getFullYear();calM=calNow.getMonth()+1;calDay=null;renderCalendar()});
+$('calMode').addEventListener('click',ev=>{if(!ev.target.dataset.calMode)return;calMode=ev.target.dataset.calMode;calDay=null;
+ document.querySelectorAll('#calMode .chip').forEach(c=>c.classList.toggle('on',c===ev.target));renderCalendar()});
+$('calScope').addEventListener('click',ev=>{if(!ev.target.dataset.calScope)return;calScope=ev.target.dataset.calScope;calDay=null;
+ document.querySelectorAll('#calScope .chip').forEach(c=>c.classList.toggle('on',c===ev.target));renderCalendar()});
+$('calQ').addEventListener('input',()=>{calDay=null;renderCalendar()});
+$('calGrid').addEventListener('click',ev=>{const cell=ev.target.closest('[data-cal-day]');if(!cell)return;
+ calDay=calDay===cell.dataset.calDay?null:cell.dataset.calDay;renderCalendar()});
 </script></body></html>

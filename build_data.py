@@ -303,6 +303,103 @@ def apply_cold_filter(etfs):
         excluded += e['excluded']
     return excluded
 
+def fetch_div_events_moneydj(etf):
+    """Dividend events (基準日/除息日/發放日/每單位金額) from MoneyDJ Basic0005 配息記錄.
+
+    MoneyDJ lists announced upcoming events too (future 除息日/發放日), which
+    TWSE/TPEx 除息預告 lacks 發放日 for. Rows that cannot be parsed are skipped;
+    nothing is invented.
+    """
+    for suf in ('TW', 'TWO'):
+        url = f"https://www.moneydj.com/ETF/X/Basic/Basic0005.xdjhtm?etfid={etf['code']}.{suf}"
+        for attempt in range(3):
+            try:
+                req = urllib.request.Request(url, headers=UA)
+                with urllib.request.urlopen(req, timeout=25) as r:
+                    page = r.read().decode('utf-8', 'replace')
+                text = re.sub(r'<script.*?</script>', '', page, flags=re.S)
+                text = htmlmod.unescape(re.sub(r'<[^>]+>', '|', text))
+                text = re.sub(r'\|{2,}', '|', text)
+                text = re.sub(r'\s+', ' ', text)
+                i = text.find('配息基準日|除息日')
+                if i < 0:
+                    break
+                seg = text[i:i + 4000]
+                rows = re.findall(
+                    r'(\d{4}/\d{2}/\d{2})\|(\d{4}/\d{2}/\d{2})\|[^|]*\|(\d{4}/\d{2}/\d{2})\|'
+                    r'[^|]*\|([\d,]+(?:\.\d+)?)\|', seg)
+                events = []
+                for base_d, ex_d, pay_d, amount in rows:
+                    events.append({'code': etf['code'], 'name': etf['name'],
+                                   'base_date': base_d.replace('/', '-'),
+                                   'ex_date': ex_d.replace('/', '-'),
+                                   'pay_date': pay_d.replace('/', '-'),
+                                   'amount': round(float(amount.replace(',', '')), 3),
+                                   'source': 'MoneyDJ 配息記錄（實際以投信公告為準）'})
+                if events:
+                    return events
+                break
+            except Exception:
+                if attempt == 2:
+                    break
+                time.sleep(1 + attempt)
+    return []
+
+def fetch_div_calendar(etfs):
+    """配息日曆 events: MoneyDJ (含發放日) merged with TWSE/TPEx 除息預告.
+
+    Keeps events whose 除息日 or 發放日 falls in [today-75d, today+200d] so the
+    calendar can show last month through announced upcoming months. TWSE/TPEx
+    upcoming 除息預告 rows not yet on MoneyDJ are added with pay_date=None
+    (發放日尚未公告) and amount=None when the exchange has not published it.
+    """
+    today = datetime.date.today()
+    lo = (today - datetime.timedelta(days=75)).isoformat()
+    hi = (today + datetime.timedelta(days=200)).isoformat()
+    by_code = {e['code']: e for e in etfs}
+    targets = [e for e in etfs if e.get('div_count_1y')]
+    events = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
+        for evs in ex.map(fetch_div_events_moneydj, targets):
+            events.extend(evs)
+    seen = {(e['code'], e['ex_date']) for e in events}
+    # TWSE 除權除息預告 (upcoming listed)
+    try:
+        for x in get_json('https://openapi.twse.com.tw/v1/exchangeReport/TWT48U_ALL'):
+            c = str(x.get('Code', '')).strip()
+            ex_d = roc_date(x.get('Date'))
+            if c in by_code and ex_d and (c, ex_d) not in seen and '息' in str(x.get('Exdividend', '')):
+                amt = fnum(x.get('CashDividend'))
+                events.append({'code': c, 'name': by_code[c]['name'], 'base_date': None,
+                               'ex_date': ex_d, 'pay_date': None,
+                               'amount': round(amt, 3) if amt else None,
+                               'source': '證交所除權除息預告（發放日尚未公告）'})
+                seen.add((c, ex_d))
+    except Exception as e:
+        print('twse div calendar failed', e, flush=True)
+    # TPEx 除權除息預告 (upcoming OTC)
+    try:
+        for x in get_json('https://www.tpex.org.tw/openapi/v1/tpex_exright_prepost'):
+            c = str(x.get('SecuritiesCompanyCode', '')).strip()
+            ex_d = roc_date(x.get('ExRrightsExDividendDate'))
+            if c in by_code and ex_d and (c, ex_d) not in seen and '息' in str(x.get('ExRrightsExDividend', '')):
+                amt = fnum(x.get('CashDividend'))
+                events.append({'code': c, 'name': by_code[c]['name'], 'base_date': None,
+                               'ex_date': ex_d, 'pay_date': None,
+                               'amount': round(amt, 3) if amt else None,
+                               'source': '櫃買中心除權除息預告（發放日尚未公告）'})
+                seen.add((c, ex_d))
+    except Exception as e:
+        print('tpex div calendar failed', e, flush=True)
+    for e in events:
+        e['excluded'] = bool(by_code.get(e['code'], {}).get('excluded'))
+    events = [e for e in events
+              if (lo <= (e['ex_date'] or '') <= hi) or (lo <= (e['pay_date'] or '') <= hi)]
+    events.sort(key=lambda e: (e['ex_date'] or '', e['code']))
+    print('div calendar events', len(events),
+          'with pay_date', sum(1 for e in events if e['pay_date']), flush=True)
+    return events
+
 def main():
     etfs = universe()
     print('universe', len(etfs), flush=True)
@@ -338,6 +435,10 @@ def main():
     excluded = apply_cold_filter(etfs)
     print('excluded cold', excluded, 'included', len(etfs) - excluded, flush=True)
     etfs.sort(key=lambda x: x['code'])
+    try:
+        div_events = fetch_div_calendar(etfs)
+    except Exception as e:
+        print('div calendar failed', e, flush=True); div_events = []
     now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).isoformat(timespec='seconds')
     base = os.path.dirname(os.path.abspath(__file__))
     payload = {'generated_at': now,
@@ -346,6 +447,9 @@ def main():
                'excluded_count': excluded,
                'filter': {'aum_min_yi': AUM_MIN_YI, 'turnover_min': TURNOVER_MIN,
                           'note': '規模<10億或近20日日均成交額<100萬元者不列入列表/試算/搜尋'},
+               'div_calendar': {'generated_at': now,
+                                'source': '除息日/發放日/每單位配息：MoneyDJ 配息記錄（實際以投信公告為準）；證交所、櫃買中心除權除息預告補尚未上 MoneyDJ 的除息日（發放日尚未公告者標示未公告）',
+                                'events': div_events},
                'etfs': etfs}
     with open(os.path.join(base, 'data.json'), 'w', encoding='utf-8') as fh:
         json.dump(payload, fh, ensure_ascii=False, separators=(',', ':'))
