@@ -73,6 +73,7 @@ dialog::backdrop{background:rgba(0,0,0,.65)}button.close{float:right;background:
 .combo-btn.on{background:linear-gradient(160deg,#1E3A63,#142E55);border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc),0 6px 18px rgba(0,0,0,.35)}
 .combo-btn.on b{color:var(--acc)}
 .warn{color:var(--mut);font-size:12px;line-height:1.7;margin-top:18px}
+.credit{color:var(--mut);font-size:13px;text-align:center;margin-top:22px;padding-top:16px;border-top:1px solid var(--line);letter-spacing:.04em}.credit span{color:var(--acc);font-weight:700}
 .filter-note{background:#1B3358;border:1px solid #C9A86A;border-radius:12px;padding:10px 12px;margin:12px 0 0;font-size:13px;line-height:1.7;color:var(--tx);overflow-wrap:anywhere}.filter-note b{color:var(--acc)}
 canvas{width:100%;height:200px;display:block}canvas.mini{height:90px}
 .suggest{display:flex;flex-direction:column;gap:6px;margin:8px 0}
@@ -262,6 +263,7 @@ canvas{width:100%;height:200px;display:block}canvas.mini{height:90px}
 </section>
 </div>
 <p class="warn">警語：配息不保證，金額可能變動且可能包含本金；漲幅為價格漲幅、不含配息。指標以未還原收盤價計算，除息跳空會影響。成分股權重為 MoneyDJ 持股明細（資料日期標示於各檔詳情），抓不到的標示尚無資料。冷門篩選：規模（證交所已發行單位數×前一營業日淨值估算，缺漏以 MoneyDJ 規模補）小於 10 億元，或近 20 個交易日日均成交額小於 100 萬元者，不列入列表、試算與搜尋；「我的計算機」既有持股不受影響，仍照常計算。規模與成交額會隨市場變動，篩選結果每日更新。資料來源：證交所、櫃買中心公開資料，歷史K線與配息事件為 Yahoo Finance 延遲資料；每個交易日收盤後自動更新。本站僅供參考，投資請自行評估風險。</p>
+<footer class="credit">製作者：<span>Yu-Ho Li</span></footer>
 </main>
 <dialog id="detail"></dialog>
 <script>
