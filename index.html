@@ -124,18 +124,23 @@ canvas{width:100%;height:200px;display:block}canvas.mini{height:90px}
 .cal-nav{border:1px solid var(--line);background:#0E2442;color:var(--tx);border-radius:10px;padding:9px 14px;cursor:pointer;font-size:15px}
 .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin:10px 0}
 .cal-dow{text-align:center;color:var(--mut);font-size:12px;padding:4px 0}
-.cal-cell{min-height:64px;border:1px solid var(--line);border-radius:10px;background:#0E2442;padding:6px;cursor:pointer;text-align:left;color:var(--tx);font:inherit;min-width:0}
+.cal-cell{min-height:88px;border:1px solid var(--line);border-radius:10px;background:#0E2442;padding:6px;cursor:pointer;text-align:left;color:var(--tx);font:inherit;min-width:0;overflow:hidden}
 .cal-cell.blank{background:transparent;border-color:transparent;cursor:default}
 .cal-cell.today{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
 .cal-cell.on{background:#1B3358;border-color:var(--acc)}
 .cal-cell .d{font-weight:800;font-size:14px}
 .cal-cell .n{display:block;color:var(--mut);font-size:11px;margin-top:2px}
+.cal-cell .codes{display:block;margin-top:3px}
+.cal-cell .cc{display:block;font-size:11px;font-weight:700;letter-spacing:.02em;line-height:1.45;color:#D7E6F7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cal-cell .cc.mine-code{color:var(--acc);font-weight:900}
+.cal-cell .cname{display:block;font-size:10px;line-height:1.35;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cal-cell .cmore{display:block;font-size:10px;line-height:1.45;color:var(--mut);white-space:nowrap}
 .cal-cell .mine{display:block;color:var(--acc);font-size:11px;font-weight:800;margin-top:2px;overflow-wrap:anywhere}
 .cal-row{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0;background:#0E2442;cursor:pointer}
 .cal-row .dt{color:var(--acc);font-weight:800;white-space:nowrap}
 .cal-row .amt{margin-left:auto;font-weight:800;white-space:nowrap}
 .cal-row .mine-amt{color:var(--acc);font-weight:800;white-space:nowrap}
-@media (max-width:640px){.cal-cell{min-height:54px;padding:4px}.cal-cell .d{font-size:13px}.cal-cell .n,.cal-cell .mine{font-size:10px}.tab{font-size:13px;padding:11px 1px}}
+@media (max-width:640px){.cal-grid{gap:3px}.cal-cell{min-height:78px;padding:4px 3px;border-radius:8px}.cal-cell .d{font-size:13px}.cal-cell .n,.cal-cell .mine{font-size:10px}.cal-cell .cc{font-size:9px;letter-spacing:0}.cal-cell .cname{font-size:9px}.tab{font-size:13px;padding:11px 1px}}
 </style></head><body>
 <header><h1>台灣ETF成效</h1><div class="sub" id="meta">載入中…</div></header>
 <main>
@@ -668,6 +673,15 @@ function calFiltered(){
   return true;
  });
 }
+function calCellCodes(list){
+ if(!list.length)return '';
+ const sorted=[...list].sort((a,b)=>((mineLots(b.code)>0)-(mineLots(a.code)>0))||a.code.localeCompare(b.code));
+ const chip=e=>`<span class="cc${mineLots(e.code)>0?' mine-code':''}">${escHtml(e.code)}</span>`;
+ if(sorted.length===1){const e=sorted[0];return `<span class="codes">${chip(e)}<span class="cname">${escHtml(e.name)}</span></span>`}
+ const shown=sorted.slice(0,sorted.length===3?3:2);
+ const rest=sorted.length-shown.length;
+ return `<span class="codes">${shown.map(chip).join('')}${rest>0?`<span class="cmore">+${rest} 檔</span>`:''}</span>`;
+}
 function renderCalendar(){
  const grid=$('calGrid');if(!grid)return;
  const ym=calY+'-'+String(calM).padStart(2,'0');
@@ -691,8 +705,8 @@ function renderCalendar(){
   const ds=ym+'-'+String(day).padStart(2,'0');
   const list=byDay[ds]||[];
   const mt=list.reduce((a,e)=>a+(e.amount!=null?mineLots(e.code)*1000*e.amount:0),0);
-  html+=`<button type="button" class="cal-cell${ds===todayStr?' today':''}${calDay===ds?' on':''}" data-cal-day="${ds}" aria-label="${ds} ${list.length} 筆"><span class="d">${day}</span>`+
-   (list.length?`<span class="n">${list.length} 檔${modeLabel}</span>`:'')+
+  html+=`<button type="button" class="cal-cell${ds===todayStr?' today':''}${calDay===ds?' on':''}" data-cal-day="${ds}" title="${escHtml(list.map(e=>e.code+' '+e.name).join('、'))}" aria-label="${ds} ${list.length} 筆${list.length?'：'+escHtml(list.map(e=>e.code).join('、')):''}"><span class="d">${day}</span>`+
+   calCellCodes(list)+
    (mt>0?`<span class="mine">領約 ${Math.round(mt).toLocaleString()}</span>`:'')+`</button>`;
  }
  grid.innerHTML=html;
